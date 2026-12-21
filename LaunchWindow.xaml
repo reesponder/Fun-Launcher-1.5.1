@@ -1,0 +1,219 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="966" Height="625" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
+    Background="#F4F1E9" Foreground="#173335" FontSize="17" FontWeight="Normal" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Ink" Color="#173335"/>
+  <SolidColorBrush x:Key="Accent" Color="#9A4129"/>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Margin" Value="0,5"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <DockPanel Background="Transparent">
+     <Border Name="Box" Width="17" Height="17" BorderThickness="1" BorderBrush="#63726F" Margin="0,1,10,0" VerticalAlignment="Center">
+      <Path Name="Tick" Data="M 0,4 L 4,8 11,0" Stroke="#FFF9EB" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+     </Border>
+     <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </DockPanel>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="#194844"/><Setter TargetName="Box" Property="BorderBrush" Value="#194844"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="{StaticResource Accent}"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Accent}"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Background" Value="#FFFEF8"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+   <Setter Property="BorderBrush" Value="#A6AFA7"/><Setter Property="MaxDropDownHeight" Value="345"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid>
+     <ToggleButton Focusable="False" Cursor="Hand" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <Border Name="Field" IsHitTestVisible="False" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="10,7">
+      <DockPanel><Path DockPanel.Dock="Right" Data="M 0,0 L 5,5 10,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" Margin="10,0,3,0" VerticalAlignment="Center"/>
+       <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+     <Popup Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False">
+      <Border Background="#FFFDF6" BorderBrush="#76827B" BorderThickness="1" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+       <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+      </Border>
+     </Popup>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Field" Property="BorderBrush" Value="#B56D4A"/></Trigger>
+     <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Field" Property="BorderBrush" Value="#B56D4A"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Padding" Value="10,5"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+    <Border Name="Option" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Option" Property="Background" Value="#E3E9DF"/></Trigger>
+     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="#194844"/><Setter Property="Foreground" Value="#FFFDF6"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Padding" Value="8,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="Surface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".75"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#9A6954"/><Setter TargetName="Surface" Property="BorderThickness" Value="1"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".42"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#173335"/><Setter Property="Foreground" Value="#FFFAEE"/><Setter Property="Padding" Value="20,9"/></Style>
+  <Style TargetType="TabItem">
+   <Setter Property="Foreground" Value="#425754"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+    <Border Name="Line" BorderThickness="0,0,0,3" BorderBrush="Transparent" Background="Transparent" Padding="12,10,12,8">
+     <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Line" Property="BorderBrush" Value="#A64B34"/><Setter Property="Foreground" Value="#172D2E"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Line" Property="Background" Value="#E9E5D9"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Line" Property="Background" Value="#E9E5D9"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+    <Border Name="Row" Background="Transparent" Padding="9,5"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#E6E6DB"/></Trigger>
+     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#254445"/><Setter Property="Foreground" Value="#FFFAEE"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ListBox"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/></Style>
+  <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontSize" Value="38"/><Setter Property="Margin" Value="0,0,0,13"/></Style>
+  <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="Foreground" Value="#4C605D"/><Setter Property="FontSize" Value="16"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+ </Window.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Bottom" Background="#F4E4C9" Padding="24,6" Name="StatusBar" Visibility="Collapsed">
+   <TextBlock Name="Status" TextWrapping="Wrap" FontSize="16" AutomationProperties.LiveSetting="Polite"/>
+  </Border>
+  <Grid>
+   <TabControl Name="Pages" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+    <TabControl.Template><ControlTemplate TargetType="TabControl"><DockPanel>
+     <Border DockPanel.Dock="Top" Background="#F4F1E9" BorderBrush="#C7CBC0" BorderThickness="0,0,0,1">
+      <TabPanel IsItemsHost="True" Margin="16,0,100,0" KeyboardNavigation.TabNavigation="Once"/>
+     </Border>
+     <ContentPresenter ContentSource="SelectedContent" Margin="0"/>
+    </DockPanel></ControlTemplate></TabControl.Template>
+    <TabItem Header="Play" Name="PlayTab"><Grid Background="#102A2C">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="43*" MinWidth="313" MaxWidth="520"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+     <Grid Grid.Column="1" ClipToBounds="True"><Image Name="Coast" Stretch="UniformToFill" VerticalAlignment="Center"/></Grid>
+     <Viewbox Margin="25,12" StretchDirection="DownOnly">
+      <StackPanel Width="317">
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,28">
+        <Viewbox Width="76" Height="67" Margin="0,4,15,0">
+         <Canvas Width="76" Height="67">
+          <Path Fill="#EE8860" Data="M 1,37 A 37,37 0 0 1 75,37 Z"/>
+          <Path Fill="#F3B583" Data="M 1,40 H 75 L 74,46 H 2 Z M 4,49 H 72 L 69,54 H 7 Z M 10,57 H 66 L 60,61 H 16 Z M 21,64 H 55 L 47,67 H 29 Z"/>
+          <Path Fill="#102A2C" Data="M 29,71 Q 26,47 40,25 Q 34,24 26,33 L 28,28 L 21,32 Q 29,20 39,23 Q 30,18 20,22 L 24,19 L 16,21 Q 26,10 40,22 Q 37,12 30,7 L 36,10 L 37,6 Q 43,13 43,22 Q 52,8 64,13 L 57,15 L 60,16 Q 51,16 45,22 Q 60,17 67,33 L 60,28 L 62,32 Q 53,24 44,25 Q 51,30 49,43 L 46,37 L 45,40 Q 46,31 42,27 Q 32,47 36,71 Z"/>
+         </Canvas>
+        </Viewbox>
+        <TextBlock Text="Fun" FontSize="78" Foreground="#FFF1D8" VerticalAlignment="Center" Margin="0,-5,0,0"/>
+       </StackPanel>
+       <TextBlock Text="Launch profile" Foreground="#BED2CB" FontSize="16"/>
+       <Button Name="OpenProfiles" Foreground="#FFF4DE" FontSize="22" Padding="0,3,0,8" HorizontalContentAlignment="Stretch">
+        <DockPanel><Path DockPanel.Dock="Right" Stroke="#F5BB91" Data="M 0,0 L 6,6 0,12" StrokeThickness="1.7" Margin="0,0,12,0" VerticalAlignment="Center"/><TextBlock Name="PlayProfile"/></DockPanel>
+       </Button>
+       <Border Height="1" Background="#43615D" Margin="0,0,0,18"/>
+       <TextBlock Text="Starting location" Foreground="#BED2CB" FontSize="16" Margin="0,0,0,6"/>
+       <ComboBox Name="PlayLocation" Background="#102A2C" Foreground="#FFF4DE" BorderBrush="#66827B" FontSize="19" AutomationProperties.Name="Starting location for this launch"/>
+       <Button Name="Launch" Background="#F3B583" Padding="18,11" FontSize="23" Margin="0,29,0,0" HorizontalContentAlignment="Stretch">
+        <DockPanel><Path DockPanel.Dock="Right" Data="M 0,0 L 11,7 0,14 Z" Fill="#173335" Margin="8,0,0,0" VerticalAlignment="Center"/><TextBlock Name="StartText"/></DockPanel>
+       </Button>
+       <TextBlock Name="Ram" Foreground="#BED2CB" FontSize="16" Margin="0,11,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
+     </Viewbox>
+    </Grid></TabItem>
+    <TabItem Header="Profiles" Name="ProfileTab"><Grid Margin="28,20">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+     <TextBlock Text="Launch profiles" Style="{StaticResource H1}"/>
+     <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="1.08*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+      <ListBox Name="Profiles" Margin="0,0,20,0" AutomationProperties.Name="Launch profiles"/>
+      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"><StackPanel Margin="14,4,6,0">
+       <TextBlock Name="ProfileTitle" FontSize="27" TextWrapping="Wrap"/>
+       <TextBlock Name="Description" Style="{StaticResource Hint}" Margin="0,8,0,18"/>
+       <Button Name="UseProfile" Content="Use this profile" Style="{StaticResource Primary}" HorizontalAlignment="Left"/>
+       <Button Name="SaveDefault" Content="Make startup default" Margin="0,7,0,0" HorizontalAlignment="Left"/>
+      </StackPanel></ScrollViewer>
+     </Grid>
+    </Grid></TabItem>
+    <TabItem Header="Sessions" Name="SessionsTab"><Grid Margin="28,20,24,16">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+     <TextBlock Text="Sessions" Style="{StaticResource H1}"/>
+     <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+      <DockPanel Margin="0,0,17,0"><TextBlock DockPanel.Dock="Top" Text="Find by date" FontSize="15"/>
+       <TextBox Name="Search" DockPanel.Dock="Top" Margin="0,3,0,6" Padding="5,3" AutomationProperties.Name="Find sessions by date"/>
+       <Button Name="Sort" DockPanel.Dock="Top" HorizontalAlignment="Left" Padding="0,3"/>
+       <ListBox Name="SessionList" Margin="0,5,0,0" AutomationProperties.Name="Recorded sessions"/>
+      </DockPanel>
+      <DockPanel Grid.Column="1" Margin="12,0,0,0">
+       <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0"><Button Name="ReportMode" Content="Full report"/><Button Name="OpenCsv" Content="Open CSV"/><Button Name="CopyReport" Content="Copy report"/><Button Name="Reports" Content="Reports folder"/><Button Name="Refresh" Content="Refresh"/></WrapPanel>
+       <TextBlock Name="SessionTitle" DockPanel.Dock="Top" FontSize="23" TextWrapping="Wrap" Margin="0,0,0,7"/>
+       <Grid>
+        <ScrollViewer Name="Overview" VerticalScrollBarVisibility="Auto"><StackPanel>
+         <TextBlock Name="Performance" FontSize="31" Foreground="#873E2C" Margin="0,5,0,3" TextWrapping="Wrap"/>
+         <TextBlock Name="SampleWindow" Style="{StaticResource Hint}" Margin="0,0,0,12"/>
+         <Grid Name="Metrics"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions></Grid>
+         <CheckBox Name="Compare" Content="Compare with the previous run" Margin="0,15,0,6"/>
+         <TextBlock Name="Comparison" Style="{StaticResource Hint}" Visibility="Collapsed"/>
+        </StackPanel></ScrollViewer>
+        <TextBox Name="ReportText" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#FBF9F3" BorderBrush="#D4D4C8" BorderThickness="1" Padding="11,8" FontSize="16" AutomationProperties.Name="Session report"/>
+       </Grid>
+      </DockPanel>
+     </Grid>
+    </Grid></TabItem>
+    <TabItem Header="Route" Name="RouteTab"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="28,20" HorizontalAlignment="Left" MaxWidth="610">
+     <TextBlock Text="Route benchmark" Style="{StaticResource H1}"/>
+     <TextBlock Name="RouteSummary" FontSize="20" TextWrapping="Wrap"/>
+     <TextBlock Text="Drive for 3–5 minutes, then walk for 3 minutes and 30 seconds. Timing begins when the car moves." Style="{StaticResource Hint}" Margin="0,10,0,18"/>
+     <Button Name="RouteStart" Content="Start route test" Style="{StaticResource Primary}" HorizontalAlignment="Left"/>
+     <Button Name="RouteProfile" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+     <Button Name="EndSeries" Content="End this series" HorizontalAlignment="Left"/>
+    </StackPanel></ScrollViewer></TabItem>
+    <TabItem Header="Settings" Name="SettingsTab"><ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="30,22,30,18">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="38"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <StackPanel>
+      <TextBlock Text="Startup" FontSize="30" Margin="0,0,0,14"/>
+      <TextBlock Text="Default profile" Margin="0,0,0,4"/>
+      <ComboBox Name="Defaults" AutomationProperties.Name="Startup profile"/>
+      <TextBlock Text="Location for this launch" Margin="0,13,0,4"/>
+      <ComboBox Name="SettingsLocation" AutomationProperties.Name="Location for this launch"/>
+      <TextBlock Text="Applies after your save loads on foot. Route tests use their own start." Style="{StaticResource Hint}" Margin="0,6,0,10"/>
+      <CheckBox Name="Auto" Content="Start automatically from Play"/>
+      <DockPanel Margin="0,4,0,8"><ComboBox Name="Delay" MinWidth="124" DockPanel.Dock="Right" AutomationProperties.Name="Auto-start delay"/><TextBlock Text="Delay" VerticalAlignment="Center"/></DockPanel>
+      <CheckBox Name="Remember"><TextBlock Text="Reopen the last tab and session" TextWrapping="Wrap"/></CheckBox>
+      <CheckBox Name="ShowMemory"><TextBlock Text="Show available memory on Play" TextWrapping="Wrap"/></CheckBox>
+      <Button Name="Reset" Foreground="{StaticResource Accent}" Content="Restore launcher defaults" HorizontalAlignment="Left" Padding="0,5" Margin="0,10,0,0"/>
+     </StackPanel>
+     <Border Grid.Column="1" Width="1" Background="#CDD0C5" Margin="0,6"/>
+     <StackPanel Grid.Column="2">
+      <TextBlock Text="Close before launch" FontSize="28" TextWrapping="Wrap" Margin="0,0,0,10"/>
+      <CheckBox Name="CloseCodex" IsEnabled="False" ToolTip="Unavailable in the public launcher" Content="ChatGPT and Codex"/>
+      <CheckBox Name="CloseBrave" IsEnabled="False" ToolTip="Unavailable in the public launcher" Content="Brave"/>
+      <CheckBox Name="CloseChrome" IsEnabled="False" ToolTip="Unavailable in the public launcher" Content="Chrome"/>
+      <CheckBox Name="CloseOthers" IsEnabled="False" ToolTip="Unavailable in the public launcher"><TextBlock Text="Other apps including Office and OBS" TextWrapping="Wrap"/></CheckBox>
+      <TextBlock Text="Checked apps and their child processes are force-closed. Save open work first." Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+      <TextBlock Text="NVIDIA shader heap" FontSize="26" Margin="0,20,0,5"/>
+      <TextBlock Name="HeapStatus" Text="Read the VODKA driver profile and apply 1024 MiB if needed." Style="{StaticResource Hint}"/>
+      <Button Name="CheckHeap" Content="Check and apply 1024 MiB" Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+     </StackPanel>
+    </Grid></ScrollViewer></TabItem>
+   </TabControl>
+   <Button Name="Back" Content="‹  Back" ToolTip="Previous view (Alt+Left)" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,12,0" Padding="10,5"/>
+  </Grid>
+ </DockPanel>
+</Window>
