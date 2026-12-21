@@ -1,13 +1,107 @@
-# Fun 1.5.1 — launcher
+# Fun 1.5.1
 
-This package contains the Windows launcher source, the original Coast artwork, its executable and the reporting utility. It excludes the separate in-game plugins and their source.
+**A Windows desktop launcher for the VODKA runtime, with launch profiles, session reports and guided route benchmarks.**
 
-## Setup
+![Original Coast artwork used in the launcher](Coast.jpg)
 
-Install the required game runtime separately. Set the `FUN_VODKA_ROOT` environment variable to its directory containing `Start VODKA.cmd`, or place the runtime in a `vodka` directory beside the launcher. Keep `DriveReport.exe` beside `Fun 1.5.1.exe`.
+[Download the release ZIP](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.5.1/Fun-1.5.1-launcher.zip) · [Browse releases](https://github.com/reesponder/Fun-Launcher-1.5.1/releases)
 
-The public launcher omits automatic termination of other applications and RAMMap preparation. The original process-closing settings have no effect in this build. The separate runtime is not included.
+## What is included
 
-## Build
+Fun brings the launch configuration and performance reports into one WPF window. The public package includes the launcher, the report utility, their C# sources, build script, artwork and font license. The game runtime and in-game plugins are installed separately.
 
-On Windows with .NET Framework 4.x and its WPF compiler, run `powershell -File .\Build.ps1`. The output is `Fun 1.5.1.exe` and `DriveReport.exe` in this directory. The font license is in `fonts/OFL.txt`.
+| Area | Features |
+| --- | --- |
+| **Play** | Select a profile and starting location, view available memory and start with an optional countdown. |
+| **Profiles** | Inspect the settings behind each preset, select one for the next launch or save it as the startup default. |
+| **Sessions** | Browse reports by date, search and sort the list, compare with the previous run, open CSV data and copy the full report. |
+| **Route** | Run a guided driving and walking benchmark, track a test series and review the resulting measurements. |
+| **Settings** | Configure the startup profile, countdown delay, remembered view and memory display. Check the NVIDIA shader-heap setting on the supported runtime. |
+
+## Requirements
+
+- 64-bit Windows with .NET Framework 4.x and WPF.
+- A separately installed, compatible VODKA 0.7.5 runtime with `Start VODKA.cmd` and `app\vodka.exe`.
+- The runtime's matching graphics components for the selected profile. Availability depends on the runtime, GPU and driver.
+- At least 21 GiB of available physical memory and commit headroom for the launch check.
+- Optional matching runtime plugins for location selection and route benchmarks. These are not distributed here.
+
+## Installation
+
+1. Extract the entire ZIP into a folder of your choice. Keep `Fun 1.5.1.exe` and `DriveReport.exe` together.
+2. Set `FUN_VODKA_ROOT` to the directory containing `Start VODKA.cmd`, or place the runtime in a `vodka\` folder next to the executable.
+3. Open `Fun 1.5.1.exe`. The current launch preparation requires administrator rights, so use **Run as administrator** when starting a game.
+4. On **Play**, choose a profile and location, then select **Start game**. If automatic start is enabled, the countdown begins while the window is active.
+
+For the current PowerShell session, set the runtime path with
+
+```powershell
+$env:FUN_VODKA_ROOT = 'D:\Games\vodka-v0.7.5'
+& '.\Fun 1.5.1.exe'
+```
+
+Replace the example path with your installation. A value set this way applies to that PowerShell session and its child processes.
+
+## Launch profiles
+
+| Profile | Purpose |
+| --- | --- |
+| **DLSS 3×** | Default profile with the DLSS 3× frame-generation request. |
+| **DLSS 2×** | DLSS frame generation at 2×. |
+| **DLSS 4×** | DLSS frame generation at 4× where supported. |
+| **FSR 2×** | FSR frame generation at 2×. |
+| **XeSS 2×** | XeSS frame generation at 2×. |
+| **CPU normal** | Alternate CPU scheduling profile. |
+| **CPU above normal** | Requests above-normal CPU priority for the relevant runtime work. |
+| **Extra render workers** | Tests a larger render-worker allocation. |
+| **Default streaming** | Uses the default streaming-priority variant. |
+
+Profiles pass configuration values to the runtime at launch. Actual frame generation depends on the installed components and hardware. Use the in-game metrics and session reports to confirm the result.
+
+## Locations and startup
+
+**Continue from save** leaves the starting location unchanged. The other choices are Vice City Central Coast, Vice Keys Waterfront, Grassrivers, Port Gellhorn and Mount Kalaga. A selected location applies to the current launch after the save loads on foot. It requires `FunArrival.asi` in the runtime's plugin directory. Route tests use their own start instead.
+
+Automatic start supports 3, 6, 10, 15 and 30 second delays. Changing focus or interacting with the window pauses the countdown. Settings are stored under the current user's local application data in the `Fun` directory.
+
+## Performance reports
+
+After a game session, the report utility reads the runtime logs and writes a timestamped text report and CSV to `Desktop\gtv-6.1\Raporty\`. The **Sessions** tab lists those reports and can open the CSV or copy the text.
+
+Reports include available frame-rate and frame-time measurements, including median FPS and P95 where the log contains sufficient samples. Comparing two sessions helps identify changes. Route and scene differences can affect the result.
+
+## Route benchmark
+
+The **Route** tab guides a repeatable series. The first complete baseline establishes the route. Drive for 3–5 minutes, then walk for 3 minutes 30 seconds, following the on-screen timing prompts. End the game after the completion prompt. The benchmark requires the matching `RouteTrial.asi` runtime plugin.
+
+The series supports multiple profile choices and stores its state under `Desktop\gtv-6.1\Raporty\Testy\`. The route workflow uses a temporary test state. Keep the same route and comparable settings for meaningful comparisons.
+
+## NVIDIA shader heap
+
+The **Check and apply 1024 MiB** control reads the NVIDIA per-application profile through NVAPI. When the expected setting is absent, it can request the runtime's profile update and read the setting again. The update checks the runtime executable hash first. The displayed value describes the profile setting and does not measure live VRAM usage. NVIDIA drivers and the matching runtime are required.
+
+## Public build behavior
+
+This public build leaves other applications running and omits RAMMap preparation. The process-closing options are disabled. Close memory-intensive applications yourself if the 21 GiB check fails. The package excludes the separate in-game plugins, including gameplay automation modules.
+
+## Build from source
+
+Install .NET Framework 4.x with the Windows WPF compiler, then run from the extracted source directory
+
+```powershell
+powershell -File .\Build.ps1
+```
+
+The script produces `Fun 1.5.1.exe` and `DriveReport.exe` beside the source. It embeds the window XAML, Coast artwork, icon, preparation script and Gidole font resource.
+
+| File | Role |
+| --- | --- |
+| `Launcher.cs` | Runtime configuration, launch checks and process startup |
+| `LaunchWindow.xaml`, `LaunchWindow.cs` | WPF interface and interaction logic |
+| `LaunchPreferences.cs` | Local preferences and location choices |
+| `ShaderHeap.cs` | NVIDIA profile reading and verification |
+| `DriveReport.cs`, `Route.cs`, `Trial.cs` | Session and benchmark reporting |
+| `TrialMenu.cs` | Route series selection and prompts |
+| `Coast.jpg`, `Fun.ico` | Launcher artwork and icon |
+
+The Gidole font license is included in [fonts/OFL.txt](fonts/OFL.txt). Runtime files, drivers and game assets retain their respective licenses.
