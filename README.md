@@ -4,11 +4,13 @@
 
 <img src="Launcher-preview.png" alt="Fun 1.5.1 launcher on the Play tab" width="900">
 
-[Download the release ZIP](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.5.1/Fun-1.5.1-launcher.zip) · [Browse releases](https://github.com/reesponder/Fun-Launcher-1.5.1/releases)
+[Download the setup preview ZIP](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.5.1-setup.1/Fun-1.5.1-launcher.zip) · [Browse releases](https://github.com/reesponder/Fun-Launcher-1.5.1/releases)
 
 ## What is included
 
-Fun brings the launch configuration and performance reports into one WPF window. The public package includes the launcher, the report utility, their C# sources, build script, artwork and font license. The game runtime and in-game plugins are installed separately.
+Fun brings the launch configuration and performance reports into one WPF window. The public package includes the launcher, report utility, runtime setup scripts, C# sources, build script, artwork and font license.
+
+**Setup preview scope:** this package installs the VODKA runtime from its upstream release. It does not include GTA game files or the full in-game Fun plugin. The native **Esc → Fun** menu requires the separate `Fun.asi` plugin and a compatible loader, and will not appear with this package alone.
 
 | Area | Features |
 | --- | --- |
@@ -21,19 +23,30 @@ Fun brings the launch configuration and performance reports into one WPF window.
 ## Requirements
 
 - 64-bit Windows with .NET Framework 4.x and WPF.
-- A separately installed, compatible VODKA 0.7.5 runtime with `Start VODKA.cmd` and `app\vodka.exe`.
+- Your existing compatible game installation and its `game_scarlett_master.exe` file.
+- Internet access for the first runtime download, or a verified VODKA 0.7.5 archive.
 - The runtime's matching graphics components for the selected profile. Availability depends on the runtime, GPU and driver.
 - At least 21 GiB of available physical memory and commit headroom for the launch check.
 - Optional matching runtime plugins for location selection and route benchmarks. These are not distributed here.
 
 ## Installation
 
-1. Extract the entire ZIP into a folder of your choice. Keep `Fun 1.5.1.exe` and `DriveReport.exe` together.
-2. Set `FUN_VODKA_ROOT` to the directory containing `Start VODKA.cmd`, or place the runtime in a `vodka\` folder next to the executable.
-3. Open `Fun 1.5.1.exe`. The current launch preparation requires administrator rights, so use **Run as administrator** when starting a game.
-4. On **Play**, choose a profile and location, then select **Start game**. If automatic start is enabled, the countdown begins while the window is active.
+1. Extract the entire ZIP into a folder of your choice.
+2. Double-click `Setup-Runtime.cmd` and select your existing `game_scarlett_master.exe` when prompted.
+3. Setup downloads VODKA 0.7.5 from its upstream release, verifies its SHA-256 checksum and installs it under your local application data. It records the runtime location for Fun.
+4. Open `Fun 1.5.1.exe` using **Run as administrator**. On **Play**, choose a profile and location, then select **Start game**. Automatic start begins its countdown while the window is active.
 
-For the current PowerShell session, set the runtime path with
+Setup leaves the selected game files unchanged. If the target runtime directory already exists, setup stops without overwriting it. GPU-specific optional components may still need to be installed using the upstream VODKA launcher.
+
+For an offline archive or a custom runtime location, use
+
+```powershell
+powershell -File .\Setup-Runtime.ps1 -GameExe 'D:\Games\game_scarlett_master.exe' -ArchivePath '.\vodka-win64.zip' -InstallRoot 'D:\FunRuntime\VODKA-0.7.5'
+```
+
+The archive must match the pinned upstream checksum. See [VODKA 0.7.5](https://github.com/skuza-oss/vodka/releases/tag/v0.7.5) for its source and license.
+
+For an existing compatible runtime, the current PowerShell session can override the saved path with
 
 ```powershell
 $env:FUN_VODKA_ROOT = 'D:\Games\vodka-v0.7.5'

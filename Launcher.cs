@@ -10,7 +10,7 @@ using System.Threading;
 
 internal static class Launcher
 {
-    internal static readonly string VodkaFolder = Environment.GetEnvironmentVariable("FUN_VODKA_ROOT") ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vodka");
+    internal static readonly string VodkaFolder = RuntimeLocation.Resolve();
     private const long RequiredBytes = 21L * 1024 * 1024 * 1024;
     private static readonly string Reporter = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DriveReport.exe");
     private static string[] DrivingProfile;
@@ -177,20 +177,6 @@ internal static class Launcher
         int owner = WaitForGameProcess(session, requestedAt);
         if (owner <= 0)
             throw new InvalidOperationException("VODKA did not confirm startup. Check the game console for details.");
-        if (TrialMenu.Action == null)
-        {
-            string dir = AppDomain.CurrentDomain.BaseDirectory;
-            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            if (string.Equals(dir.TrimEnd(Path.DirectorySeparatorChar), desktop, StringComparison.OrdinalIgnoreCase))
-                dir = Path.Combine(desktop, "gtv-6.1");
-            string controller = Path.Combine(dir, "DoorBreach.exe");
-            string plugin = Path.Combine(VodkaFolder, @"app\plugins\Fun.asi");
-            if (File.Exists(controller) && File.Exists(plugin))
-            {
-                try { explorer.ShellExecute(controller, "--fun " + owner, dir, "open", 0); }
-                catch (Exception e) { Console.WriteLine("Fun: " + e.Message); }
-            }
-        }
         Console.WriteLine("Uruchomiono VODKĘ 0.7.5.");
         return 0;
     }

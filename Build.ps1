@@ -17,10 +17,10 @@ try {
         "/resource:$root\LaunchWindow.xaml,Fun.Window","/resource:$root\fonts\OFL.txt,Fun.FontLicense",
         "/resource:$root\launcher.ps1,Launcher.ps1","/resource:$resources,Fun 1.5.1.g.resources",
         "/out:$root\Fun 1.5.1.exe",$meta,"$root\Launcher.cs","$root\LaunchWindow.cs",
-        "$root\LaunchPreferences.cs","$root\TrialMenu.cs","$root\ShaderHeap.cs")
+        "$root\LaunchPreferences.cs","$root\TrialMenu.cs","$root\ShaderHeap.cs","$root\RuntimeLocation.cs")
     & "$framework\csc.exe" @argsLauncher
     if ($LASTEXITCODE) { throw 'Launcher build failed.' }
-    & "$framework\csc.exe" /nologo /target:exe /platform:x64 /optimize+ "/out:$root\DriveReport.exe" "$root\DriveReport.cs" "$root\Route.cs" "$root\Trial.cs" "$root\TrialMenu.cs"
+    & "$framework\csc.exe" /nologo /target:exe /platform:x64 /optimize+ "/out:$root\DriveReport.exe" "$root\DriveReport.cs" "$root\Route.cs" "$root\Trial.cs" "$root\TrialMenu.cs" "$root\RuntimeLocation.cs"
     if ($LASTEXITCODE) { throw 'Reporter build failed.' }
 } finally {
     foreach ($path in $meta,$resources) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }

@@ -247,7 +247,7 @@ internal sealed partial class DriveReport
         try {
             if(args.Length==2 && (args[0]=="--bench" || args[0]=="--end"))return Session(args[0],args[1]);
             string root=AppDomain.CurrentDomain.BaseDirectory;
-            string logDir=Path.GetFullPath(Path.Combine(Environment.GetEnvironmentVariable("FUN_VODKA_ROOT") ?? Path.Combine(root,"vodka"),@"app\logs"));
+            string logDir=Path.GetFullPath(Path.Combine(RuntimeLocation.Resolve(),@"app\logs"));
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),@"gtv-6.1\Raporty");
             string tag=args.Length==1 && args[0]=="--baseline" ? "baseline" : "session";
             string profile=tag=="baseline" ? "Punkt odniesienia · poprzedni profil" :
