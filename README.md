@@ -2,7 +2,7 @@
 
 **A Windows desktop launcher for the VODKA runtime, with launch profiles, session reports and guided route benchmarks.**
 
-![Original Coast artwork used in the launcher](Coast.jpg)
+<img src="Launcher-preview.png" alt="Fun 1.5.1 launcher on the Play tab" width="900">
 
 [Download the release ZIP](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.5.1/Fun-1.5.1-launcher.zip) · [Browse releases](https://github.com/reesponder/Fun-Launcher-1.5.1/releases)
 
