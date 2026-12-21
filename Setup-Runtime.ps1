@@ -45,7 +45,7 @@ try {
     if (!$ArchivePath) { Remove-Item -LiteralPath $zip }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Start-Runtime.ps1') -Destination $stage
     [IO.File]::WriteAllText((Join-Path $stage 'game-path.txt'), $GameExe)
-    [IO.File]::WriteAllText((Join-Path $stage 'Start VODKA.cmd'), "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-Runtime.ps1`"`r`nexit /b %errorlevel%`r`n", [Text.Encoding]::ASCII)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Start-Game.cmd') -Destination (Join-Path $stage 'Start VODKA.cmd')
     Move-Item -LiteralPath $stage -Destination $InstallRoot
     if (!$NoSave) {
         $config = Join-Path $env:LOCALAPPDATA 'Fun'
@@ -53,7 +53,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $config 'runtime-root.txt'), $InstallRoot)
     }
     Write-Host "VODKA installed and configured: $InstallRoot"
-    Write-Host 'Open Fun 1.5.1.exe as administrator to launch.'
+    Write-Host 'Open Fun 1.5.1.exe to launch.'
     if ($SkipGraphics) { Write-Host 'Graphics setup was skipped and is required before launch.' }
 } finally {
     if ((Split-Path -Parent ([IO.Path]::GetFullPath($stage))) -eq [IO.Path]::GetFullPath($parent) -and

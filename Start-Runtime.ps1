@@ -1,12 +1,25 @@
+param([switch]$Benchmark)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $app = Join-Path $root 'app'
 $game = [IO.File]::ReadAllText((Join-Path $root 'game-path.txt')).Trim()
 if (!(Test-Path -LiteralPath $game -PathType Leaf)) { throw 'The configured game executable was not found. Run Setup-Runtime again.' }
 $logs = Join-Path $app 'logs'
+$data = Join-Path $app 'data'
+if ($Benchmark) {
+    if (!$env:GTAVI_TRIAL_DIR -or !$env:GTAVI_TRIAL_DATA -or !(Test-Path -LiteralPath (Join-Path $env:GTAVI_TRIAL_DATA '7952987A\settings.ini') -PathType Leaf)) { throw 'Benchmark save is unavailable.' }
+    $logs = $env:GTAVI_TRIAL_DIR
+    $data = $env:GTAVI_TRIAL_DATA
+} else {
+    $env:GTAVI_TRIAL_DIR = $null
+    $env:GTAVI_TRIAL_DATA = $null
+}
+$env:LARP_DATA_DIR = $data
+$env:LARP_DISPLAY_MODE = $null
+$env:LARP_LIGHTING_SPLIT = '0'
+$env:LARP_P11_SPLIT = '0'
 New-Item -ItemType Directory -Path $logs -Force | Out-Null
 foreach ($pair in @{
-    LARP_DATA_DIR = (Join-Path $app 'data')
     LARP_CACHE_DIR = (Join-Path $app 'cache')
     LARP_RESOLUTION = '1920x1080'
     LARP_FRAME_RATE = '60'
@@ -21,6 +34,7 @@ foreach ($pair in @{
 }
 Push-Location -LiteralPath $app
 try {
-    & (Join-Path $app 'vodka.exe') run $game --execute --console series-s -- -skipToIIS 1> (Join-Path $logs 'play.log') 2> (Join-Path $logs 'play.err.log')
-    exit $LASTEXITCODE
+    $argsForGame = 'run "' + $game + '" --execute --console series-s -- -skipToIIS'
+    $process = Start-Process -FilePath (Join-Path $app 'vodka.exe') -ArgumentList $argsForGame -WorkingDirectory $app -NoNewWindow -Wait -PassThru -RedirectStandardOutput (Join-Path $logs 'play.log') -RedirectStandardError (Join-Path $logs 'play.err.log')
+    exit $process.ExitCode
 } finally { Pop-Location }

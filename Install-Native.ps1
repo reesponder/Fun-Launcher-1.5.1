@@ -1,72 +1,107 @@
-param(
-    [Parameter(Mandatory=$true)][string]$AppRoot,
-    [string]$ViseArchivePath
-)
+param([Parameter(Mandatory=$true)][string]$AppRoot, [string]$ViseArchivePath)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = (Resolve-Path -LiteralPath $AppRoot).ProviderPath
-if (!(Test-Path -LiteralPath (Join-Path $root 'vodka.exe') -PathType Leaf)) {
-    throw 'The target must be the VODKA app directory.'
-}
-if (Test-Path -LiteralPath (Join-Path $root 'plugins\Fun.asi')) {
-    throw 'An existing Fun.asi was found. It was left unchanged.'
-}
-$plugin = Join-Path $PSScriptRoot 'native\FunStarter.asi'
-$pluginHash = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native\FunStarter.sha256') -Raw).Trim()
-if ((Get-FileHash -LiteralPath $plugin -Algorithm SHA256).Hash -ne $pluginHash) {
-    throw 'Fun Starter checksum mismatch. Extract the complete release again.'
-}
-$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-$stage = Join-Path $tempRoot ('fun-native-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $stage | Out-Null
-$created = [Collections.Generic.List[string]]::new()
+$runner = Join-Path $root 'vodka.exe'
+if (![IO.File]::Exists($runner)) { throw 'Select the app folder containing vodka.exe.' }
+$guard = [Threading.Mutex]::new($false, 'Local\FunStorySetup')
+$owns = $false
+$stage = Join-Path $root ('.fun-install-' + [Guid]::NewGuid().ToString('N'))
+$journal = [Collections.Generic.Stack[object]]::new()
+$keepStage = $false
 try {
+    try { $owns = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owns = $true }
+    if (!$owns) { throw 'Another Fun setup is running.' }
+    if (Get-Process -Name vodka -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $runner }) { throw 'Close VODKA before installing Fun.' }
+    [IO.Directory]::CreateDirectory($stage) | Out-Null
     $archive = $ViseArchivePath
     if (!$archive) {
         $archive = Join-Path $stage 'vise.zip'
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/letilav0/VISE/releases/download/v0.9.0/VISE-Runner-Bundle-0.9.0-windows-x64.zip' -OutFile $archive
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/letilav0/VISE/releases/download/v0.9.1/VISE-Runner-Bundle-0.9.1-windows-x64.zip' -OutFile $archive
     }
-    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '267DC614118ADE7307A99246EAEE01C975920D6EBA5134F08EB2EFDDFF7BCE6D') {
-        throw 'VISE archive checksum mismatch.'
-    }
-    $files = @('xinput1_4.dll','vise_core.dll','vise.ini','profiles/1.0.2.1.json','profiles/natives.1.0.2.1.json','licenses/VISE.txt')
-    $pending = [Collections.Generic.List[object]]::new()
+    if ((Get-FileHash -LiteralPath $archive).Hash -ne '22237D6ACDE43EB4E04FC2FCAD8D23CE2191569620D764FEAD37F52FFE84A0B9') { throw 'VISE archive checksum mismatch.' }
+    $plan = [ordered]@{}
     $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archive).ProviderPath)
     try {
-        foreach ($name in $files) {
-            $entry = $zip.GetEntry('VISE-Runner-Bundle-0.9.0-windows-x64/' + $name)
-            if (!$entry) { throw "Missing VISE file: $name" }
+        foreach ($name in 'xinput1_4.dll','vise_core.dll','profiles/1.0.2.1.json','profiles/natives.1.0.2.1.json','plugins/vise-luau.asi','licenses/VISE.txt','licenses/Luau.txt') {
+            $entry = $zip.GetEntry('VISE-Runner-Bundle-0.9.1-windows-x64/' + $name)
+            if (!$entry) { throw "VISE bundle is missing $name." }
             $source = Join-Path $stage $name
-            New-Item -ItemType Directory -Path (Split-Path -Parent $source) -Force | Out-Null
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $source)
-            $dest = if ($name -eq 'licenses/VISE.txt') { Join-Path $root 'licenses\Fun-VISE.txt' } else { Join-Path $root $name }
-            $pending.Add(@{Source=$source; Destination=$dest})
+            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($source)) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$source)
+            $plan[$(if ($name -eq 'licenses/VISE.txt') { 'licenses/Fun-VISE.txt' } else { $name })] = $source
         }
     } finally { $zip.Dispose() }
-    $pending.Add(@{Source=$plugin; Destination=(Join-Path $root 'plugins\FunStarter.asi')})
-    # Check every destination before making any changes. Existing different files are never replaced.
-    foreach ($item in $pending) {
-        if (Test-Path -LiteralPath $item.Destination) {
-            if (!(Test-Path -LiteralPath $item.Destination -PathType Leaf) -or
-                (Get-FileHash -LiteralPath $item.Destination -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $item.Source -Algorithm SHA256).Hash) {
-                throw "A different file already exists: $($item.Destination). Nothing was overwritten."
-            }
+    $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'payload-manifest.json') -Raw | ConvertFrom-Json
+    foreach ($name in 'plugins/Fun.asi','plugins/DoorBreach.asi','plugins/FunArrival.asi','plugins/RouteTrial.asi','scripts/FunGarage.luau','vise.ini') {
+        $source = Join-Path (Join-Path $PSScriptRoot 'payload') $name
+        if ((Get-FileHash -LiteralPath $source).Hash -ne $manifest.$name) { throw "Damaged Fun file: $name" }
+        $plan[$name] = $source
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'DoorBreach.exe')).Hash -ne $manifest.'DoorBreach.exe') { throw 'Damaged DoorBreach controller.' }
+    # Managed runtimes from the preview used a wrapper that discarded the benchmark argument.
+    $parent = Split-Path -Parent $root
+    if ([IO.File]::Exists((Join-Path $parent 'game-path.txt'))) {
+        $plan['../Start VODKA.cmd'] = Join-Path $PSScriptRoot 'Start-Game.cmd'
+        $plan['../Start-Runtime.ps1'] = Join-Path $PSScriptRoot 'Start-Runtime.ps1'
+    }
+    $previous = @{
+        'xinput1_4.dll'='5D413B7A489C162140555534951ED3C1959BF840BB6C35DE3AE3737ADD4AB6FC'
+        'vise_core.dll'='04D12E4D1D73B2AC91419835F56573BC11949B76BFFAB71738745C8AB8AACC3C'
+        'vise.ini'='D34FC16617716667AD6A98CE9858E7E39A249B39BCDD1394EAB8EA4542873960'
+        'profiles/1.0.2.1.json'='4716AFF968E8541F5920D983673C901961A6A1DB96353110E928FF70D6BDFA22'
+        'profiles/natives.1.0.2.1.json'='2AE5631F14F1C71BA3309EC6371226841128AF288C10C6068C3819B2E24E15FD'
+        '../Start VODKA.cmd'='F7A259E0B92E420F8671A2264EE05992B8C3F8017E8F9654C4EE87E0DC690543'
+        '../Start-Runtime.ps1'='205FA4CDACE4913EBBAA809FDDD8D1538D391E97F1071291DD8368D586CD7E80'
+    }
+    $todo = @()
+    foreach ($name in $plan.Keys) {
+        $dest = [IO.Path]::GetFullPath((Join-Path $root $name))
+        if ([IO.File]::Exists($dest)) {
+            $current = (Get-FileHash -LiteralPath $dest).Hash
+            if ($current -eq (Get-FileHash -LiteralPath $plan[$name]).Hash) { continue }
+            if ($current -ne $previous[$name]) { throw "A custom file occupies $dest. Choose a separate runtime for this installation." }
         }
+        $todo += @{ Source=$plan[$name]; Destination=$dest }
     }
-    foreach ($item in $pending) {
-        if (Test-Path -LiteralPath $item.Destination) { continue }
-        New-Item -ItemType Directory -Path (Split-Path -Parent $item.Destination) -Force | Out-Null
-        [IO.File]::Copy($item.Source, $item.Destination, $false)
-        $created.Add($item.Destination)
+    $starter = Join-Path $root 'plugins\FunStarter.asi'
+    if ([IO.File]::Exists($starter)) {
+        if ((Get-FileHash -LiteralPath $starter).Hash -ne 'B6010430C8EA51537C61E5958C2EDD3EB443777B071C043760E981ED724CB5E3') { throw 'Unrecognized FunStarter.asi. Choose a separate runtime.' }
+        $old = Join-Path $stage 'preview-plugin'
+        [IO.File]::Move($starter,$old)
+        $journal.Push(@{Destination=$starter; Old=$old})
     }
-    Write-Host "Fun Starter and VISE installed in $root"
+    foreach ($item in $todo) {
+        $dest = $item.Destination
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
+        $incoming = Join-Path $stage ([Guid]::NewGuid().ToString('N'))
+        [IO.File]::Copy($item.Source,$incoming)
+        $old = $null
+        if ([IO.File]::Exists($dest)) {
+            $old = $incoming + '.previous'
+            [IO.File]::Replace($incoming,$dest,$old)
+        } else { [IO.File]::Move($incoming,$dest) }
+        $journal.Push(@{Destination=$dest; Old=$old})
+    }
+    Write-Host "Fun Story Mode 1.5.1 installed in $root"
 } catch {
-    foreach ($path in $created) { if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path } }
+    while ($journal.Count) {
+        $entry = $journal.Pop()
+        try {
+            if ($entry.Old) {
+                if ([IO.File]::Exists($entry.Destination)) { [IO.File]::Replace($entry.Old,$entry.Destination,[Management.Automation.Language.NullString]::Value) }
+                else { [IO.File]::Move($entry.Old,$entry.Destination) }
+            } else { [IO.File]::Delete($entry.Destination) }
+        } catch { $keepStage = $true; Write-Warning "Restore failed at $($entry.Destination). Previous files retained in $stage." }
+    }
     throw
 } finally {
-    if (([IO.Path]::GetFullPath($stage)).StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
-        (Split-Path -Leaf $stage) -match '^fun-native-[0-9a-f]{32}$' -and (Test-Path -LiteralPath $stage)) {
-        Remove-Item -LiteralPath $stage -Recurse -Force
+    try {
+        if (!$keepStage -and (Split-Path -Parent ([IO.Path]::GetFullPath($stage))) -eq $root -and (Split-Path -Leaf $stage) -match '^\.fun-install-[a-f0-9]{32}$' -and [IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    } finally {
+        if ($owns) { $guard.ReleaseMutex() }
+        $guard.Dispose()
     }
 }

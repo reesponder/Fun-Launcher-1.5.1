@@ -91,7 +91,7 @@ internal sealed class LaunchWindow
         bool routeInstalled = File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\RouteTrial.asi"));
         UI<Button>("RouteStart").IsEnabled=routeInstalled;
         UI<Button>("RouteProfile").IsEnabled=routeInstalled;
-        if (!routeInstalled) UI<TextBlock>("RouteSummary").Text="RouteTrial.asi is required for route benchmarks and is not included in this preview.";
+        if (!routeInstalled) UI<TextBlock>("RouteSummary").Text="Run setup to restore the route benchmark plugin.";
         Click("CheckHeap",CheckHeap);
         foreach(string name in new[]{"CloseCodex","CloseBrave","CloseChrome","CloseOthers"}) {
             UI<CheckBox>(name).Click += delegate {
@@ -312,7 +312,7 @@ internal sealed class LaunchWindow
         UI<TextBlock>("RouteSummary").Text=series==null?"Record a reference run with FSR 2× to start a three-hour series on a separate route save.":
             "This series ends at "+TrialMenu.Started.AddHours(3).ToLocalTime().ToString("HH:mm")+". Next profile: "+Title(next)+".";
         if (!File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\RouteTrial.asi")))
-            UI<TextBlock>("RouteSummary").Text="RouteTrial.asi is required for route benchmarks and is not included in this preview.";
+            UI<TextBlock>("RouteSummary").Text="Run setup to restore the route benchmark plugin.";
         UI<TextBlock>("RouteSummary").ToolTip=string.IsNullOrEmpty(routePlan)?null:routePlan;
         UI<Button>("RouteProfile").Content="Route profile: "+Title(routeChoice);
         UI<Button>("EndSeries").Visibility=series==null?Visibility.Collapsed:Visibility.Visible;

@@ -119,14 +119,12 @@ internal static class Launcher
         string appRoot = Path.Combine(VodkaFolder, "app");
         bool runtime = File.Exists(Path.Combine(appRoot, "vodka.exe")) &&
                        File.Exists(Path.Combine(VodkaFolder, "Start VODKA.cmd"));
-        bool native = runtime && File.Exists(Path.Combine(appRoot, @"plugins\FunStarter.asi")) &&
-            File.Exists(Path.Combine(appRoot, "vise_core.dll")) &&
-            File.Exists(Path.Combine(appRoot, "xinput1_4.dll"));
+        bool native = runtime && HasStoryMod(appRoot);
         bool graphics = runtime && File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready"));
         if (native && graphics) return true;
         var answer = System.Windows.MessageBox.Show(
-            runtime ? "Set up VISE, Fun Starter and the VODKA graphics components? Existing different files will be left untouched. Graphics setup downloads third-party components including MFG-Unlocker."
-                    : "Set up VODKA, VISE, Fun Starter and graphics components now? You will select your existing game executable. Graphics setup includes third-party MFG-Unlocker.",
+            runtime ? "Install Fun Story Mode and its dependencies in the configured VODKA runtime? Setup can upgrade a previous Fun preview."
+                    : "Install Fun Story Mode, VODKA, VISE and graphics components? Choose your installed game executable in the next window.",
             "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (answer != System.Windows.MessageBoxResult.Yes) return false;
         if (!runtime) RunSetupScript("Setup-Runtime.ps1", "-InstallRoot", VodkaFolder);
@@ -135,8 +133,30 @@ internal static class Launcher
             if (!native) RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot);
             if (!graphics) RunSetupScript("Install-Graphics.ps1", "-AppRoot", appRoot);
         }
-        return File.Exists(Path.Combine(appRoot, @"plugins\FunStarter.asi")) &&
-               File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready"));
+        if (!HasStoryMod(appRoot) || !File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready")))
+            throw new InvalidDataException("Setup finished with missing components. Extract the complete release and run Fun again.");
+        return true;
+    }
+
+    private static bool HasStoryMod(string appRoot)
+    {
+        string package = AppDomain.CurrentDomain.BaseDirectory;
+        if (File.Exists(Path.Combine(appRoot, @"plugins\FunStarter.asi")) ||
+            !File.Exists(Path.Combine(package, "DoorBreach.exe"))) return false;
+        foreach (string file in new[] { @"plugins\Fun.asi", @"plugins\DoorBreach.asi", @"plugins\FunArrival.asi",
+            @"plugins\RouteTrial.asi", @"scripts\FunGarage.luau", "vise.ini" })
+        {
+            string installed = Path.Combine(appRoot, file), bundled = Path.Combine(package, "payload", file);
+            if (!File.Exists(installed) || !File.Exists(bundled)) return false;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            using (var a = File.OpenRead(installed))
+            using (var b = File.OpenRead(bundled))
+                if (!String.Equals(Convert.ToBase64String(hash.ComputeHash(a)), Convert.ToBase64String(hash.ComputeHash(b)), StringComparison.Ordinal)) return false;
+        }
+        foreach (string file in new[] { "xinput1_4.dll", "vise_core.dll", @"profiles\1.0.2.1.json",
+            @"profiles\natives.1.0.2.1.json", @"plugins\vise-luau.asi" })
+            if (!File.Exists(Path.Combine(appRoot, file))) return false;
+        return true;
     }
 
     private static void RunSetupScript(string name, string option, string target)
@@ -172,9 +192,6 @@ internal static class Launcher
 
     private static int Run(char choice, bool check, Action<string> status, LaunchPreferences options)
     {
-        if (!check && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-            throw new InvalidOperationException("Windows administrator approval is required to prepare the game.");
-
         string launcher = Path.Combine(VodkaFolder, "Start VODKA.cmd");
         if (!File.Exists(Reporter)) throw new FileNotFoundException("DriveReport.exe is missing.", Reporter);
         if (!File.Exists(launcher))
@@ -223,6 +240,12 @@ internal static class Launcher
         int owner = WaitForGameProcess(session, requestedAt);
         if (owner <= 0)
             throw new InvalidOperationException("VODKA did not confirm startup. Check the game console for details.");
+        if (TrialMenu.Action == null)
+        {
+            string directory = AppDomain.CurrentDomain.BaseDirectory;
+            explorer.ShellExecute(Path.Combine(directory, "DoorBreach.exe"), "--fun " +
+                owner.ToString(CultureInfo.InvariantCulture), directory, "open", 0);
+        }
         Console.WriteLine("Uruchomiono VODKĘ 0.7.5.");
         return 0;
     }

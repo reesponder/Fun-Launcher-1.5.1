@@ -1,0 +1,5 @@
+payload/** -text
+*.asi binary
+*.exe binary
+*.zip binary
+*.cmd text eol=crlf

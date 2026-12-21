@@ -1,74 +1,65 @@
-# Fun Launcher 1.5.1
+# Fun 1.5.1 · Story Mode
 
-Windows launcher with launch profiles, session reports and a first-run setup for VODKA and VISE. This setup preview includes **Fun Starter**, a small native pause-menu module with a session timer.
+Fun adds a page to the pause menu in Jason’s story mode. Open **Esc → Fun** to start a patrol, pack a change of clothes, manage properties, or configure the phone and scanner. The desktop launcher installs the plugins, starts their controller with the game and collects the session report when you exit.
 
-<img src="Launcher-preview.png" alt="Fun Launcher Play tab" width="900">
+**[Download Fun 1.5.1 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.5.1-story.1/Fun-1.5.1-Story-Mode.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.5.1-story.1)
 
-## Install
+<img src="Launcher-preview.png" alt="The Play tab with launch profile, starting location and Start game" width="680">
 
-1. Download `Fun-1.5.1-launcher.zip` from the [latest setup preview](https://github.com/reesponder/Fun-Launcher-1.5.1/releases).
-2. Extract the entire ZIP into a folder of your choice.
-3. Open `Fun 1.5.1.exe` as administrator and accept the first-run setup prompt.
-4. Select your existing `game_scarlett_master.exe` in the file picker. You can paste its full path into the file name field.
-5. Setup downloads and verifies VODKA 0.7.5, VISE 0.9.0 and the graphics components. Downloads can take some time. When setup finishes, use **Play** to launch.
+## First launch
 
-The game must already be installed. No game files or game downloads are included. Setup does not modify the selected game directory. It installs the runtime under `%LOCALAPPDATA%\Fun\VODKA-0.7.5` and records the location in `%LOCALAPPDATA%\Fun\runtime-root.txt`.
+1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.5.1.exe**.
+2. Accept setup and select your installed **game_scarlett_master.exe**. You can paste its full path into the file picker. The mod targets game build **1.0.2.1** on 64-bit Windows.
+3. Setup downloads VODKA 0.7.5, VISE 0.9.1 and the graphics components into `%LOCALAPPDATA%\Fun\VODKA-0.7.5\app`. Keep internet access available during the first setup. The game and saves are supplied by the player.
+4. Choose **Continue from save** on the Play tab and start the game. Once Jason is in free roam, press **Esc**, select **Fun**, and open **Clothing bag** or **Cop Mode**. The launcher starts the controller in the background.
 
-The native starter is installed as `app\plugins\FunStarter.asi`. Its **Esc → Fun** row opens a native page with a timer, reset and help. Native UI support depends on the game build and VISE. This preview has not been verified inside the game.
+The launcher's memory check requires 21 GiB of available physical RAM and enough commit headroom. The default profile requests DLSS 3× at 1920 × 1080. Frame generation support depends on the GPU, driver and runtime. Graphics setup installs D3D12, DLSS, Streamline, MFG-Unlocker, FSR, XeSS and SDL3.
 
-## Scope of this preview
+## In the game
 
-The full private Fun gameplay plugin is **not included**. This starter is a separate, limited native module. The location selector and route benchmark require their respective optional plugins and are unavailable without them. The package does not install those plugins or the full gameplay mod.
-
-## Existing installations
-
-If the recorded VODKA runtime already exists, first-run setup can add the starter and its VISE dependency. Different existing files are never overwritten. A conflicting installation causes setup to stop and report the path. Close VODKA and the game before installing. Use a separate runtime directory if the existing installation conflicts.
-
-For a manual setup, run `Setup-Runtime.cmd`. For an existing compatible VODKA app directory, run the following from the extracted package folder.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Native.ps1 -AppRoot 'D:\FunRuntime\VODKA\app'
-```
-
-To select that runtime in the current PowerShell session, set `FUN_VODKA_ROOT` to its parent directory before opening Fun. That directory must contain `Start VODKA.cmd` and `game-path.txt`.
-
-## Launcher features
-
-| Tab | Features |
+| Where | What you can do |
 | --- | --- |
-| Play | Choose a profile, view available memory and start with an optional countdown. |
-| Profiles | Inspect preset settings and select the startup default. |
-| Sessions | Browse saved reports, open CSV data and compare runs. |
-| Route | Review the guided benchmark interface. Running a route requires the separate `RouteTrial.asi` plugin. |
-| Settings | Configure startup preferences and check the NVIDIA shader-heap profile setting on supported runtimes. |
+| **Clothing bag** | Pack up to 12 wardrobe pieces. Press **J** to browse while walking and a number to wear a piece. Press **0** for the next page. Use **H** for the side pocket and **T** at an open, stationary trunk to stow the bag. |
+| **Cop Mode** | Start a ten-minute shift, recruit a partner and use **J** in a patrol car for a traffic stop. Approach the driver's window to ask for documents, issue a warning or write a citation. |
+| **Doors & scanner** | Toggle door interactions and use **U** on a scanned vehicle in WAiNK. Use the **Report** phone app to report an NPC. |
+| **Story modules** | Link a story save, manage property and vehicles, and arrange meetings with contacts. |
+| **Wallet and Equipment** | Use the wallet action or place an equipment pickup beside Jason. Manage ammunition through the Equipment page. |
+| **Phone** | Call **Hitman Crew** from Jason’s contacts in free roam. The game displays the signal and payment prompts. |
+| **Starting location and garage** | Keep the save position or choose one of five destinations before launch. Fun Garage manages the Gauntlet Hellfire and Double-T. |
 
-Launch requires 21 GiB of available physical memory and commit headroom. Graphics setup uses the verified VODKA downloader for D3D12, DLSS, Streamline, MFG-Unlocker, FSR, XeSS and SDL3. MFG-Unlocker is a third-party component. Graphics features depend on the GPU and driver. The public launcher leaves other applications running.
+For the in-game controls and conditions, see the [story mode guide](mod/fun/README.md) and [garage guide](mod/FunGarage.md). To use your own soundtrack, put a locally supplied track at `Audio\Crew.mp3` beside the launcher. Set the percentage in `Audio\Volume.txt`.
 
-Reports are saved under `Desktop\gtv-6.1\Raporty`. The location selector requires `FunArrival.asi` and defaults to **Continue from save** when that plugin is unavailable.
+## Launcher
 
-## Offline setup
+**Play** selects the launch profile and starting location. **Profiles** shows the settings behind each preset. **Sessions** opens reports and CSVs from `Desktop\gtv-6.1\Raporty`. **Route** starts the driving and walking benchmark with its own test data. **Settings** controls the countdown, remembered tab and NVIDIA shader-heap check.
 
-Use the exact upstream archives with the pinned SHA-256 checksums in the scripts.
+## Installed files
+
+| File in the extracted ZIP | Role |
+| --- | --- |
+| `Fun 1.5.1.exe` | Launcher and first-run setup |
+| `DoorBreach.exe` | Background story controller, save-linked database and optional audio |
+| `payload/plugins/Fun.asi` | Native **Esc → Fun** page, wardrobe, phone, equipment and patrol |
+| `payload/plugins/DoorBreach.asi` | Doors, scanner, properties, vehicles and other story functions |
+| `payload/plugins/FunArrival.asi`, `payload/scripts/FunGarage.luau` | Arrival and garage |
+| `payload/plugins/RouteTrial.asi`, `DriveReport.exe` | Benchmark and session reporting |
+
+Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.5.1: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
+
+## Upgrading from a preview
+
+Close the game, extract this release to a new folder and open its launcher. Setup detects the saved runtime and upgrades recognized preview files, including the old timer plugin. It reports a conflict if an installed file differs from both the preview and release copies. Custom runtimes can be selected with `FUN_VODKA_ROOT`.
+
+For a separate installation or local archives, run the following from the extracted ZIP. The target directory should be new.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup-Runtime.ps1 `
-  -GameExe 'D:\Games\game_scarlett_master.exe' `
-  -ArchivePath '.\vodka-win64.zip' `
-  -ViseArchivePath '.\VISE-Runner-Bundle-0.9.0-windows-x64.zip' `
-  -InstallRoot 'D:\FunRuntime\VODKA-0.7.5'
+.\Setup-Runtime.ps1 -GameExe 'D:\Games\game_scarlett_master.exe' -InstallRoot 'D:\FunRuntime\VODKA-0.7.5' -ArchivePath '.\vodka-win64.zip' -ViseArchivePath '.\VISE-Runner-Bundle-0.9.1-windows-x64.zip'
 ```
 
-The target directory must be new. Setup stops if it already exists. The archives cover VODKA and VISE only. Graphics setup still needs internet access. Use `-SkipGraphics` to postpone it, then run `Install-Graphics.ps1 -AppRoot` against the runtime's `app` directory when online.
+Graphics setup still needs internet access on first use. The installer records the selected game in `game-path.txt` under the runtime root.
 
-## Build from source
+## Building
 
-Run `Build.ps1` with .NET Framework 4.x and its WPF compiler installed. To rebuild the native module, install an x64 Windows LLVM MinGW toolchain and run `Build-Native.ps1`. The script updates the module checksum.
+Run `Build.ps1` for the WPF launcher and report utility. Run `Build-Native.ps1 -Compiler 'C:\llvm-mingw\bin\clang++.exe'` for the gameplay modules and controller. The scripts use the x64 .NET Framework 4.x compiler on Windows. The native build targets x86-64 Windows with LLVM-MinGW and C++20. Use `-OutputPath` with the native build to keep the released binaries intact.
 
-The native source and VISE headers are under `native`. The VISE license is in `native/VISE-LICENSE.txt`. The Gidole font license is in `fonts/OFL.txt`.
-
-## Upstream dependencies
-
-- [VODKA 0.7.5](https://github.com/skuza-oss/vodka/releases/tag/v0.7.5)
-- [VISE 0.9.0](https://github.com/letilav0/VISE/releases/tag/v0.9.0)
-
-The setup uses pinned archive checksums. Runtime files and game assets retain their respective licenses.
+Gameplay sources are in `mod/fun` and `mod/expansion`. VISE headers and wardrobe support are in `mod/vendor`. The loader and graphics runtimes come from the upstream releases. [VODKA 0.7.5](https://github.com/skuza-oss/vodka/releases/tag/v0.7.5) · [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1) · [VISE license](mod/vendor/VISE-LICENSE.txt) · [Gidole font license](fonts/OFL.txt)

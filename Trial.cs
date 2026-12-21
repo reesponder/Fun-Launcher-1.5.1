@@ -11,7 +11,7 @@ using System.Threading;
 using System.Globalization;
 
 internal sealed partial class DriveReport {
-    static readonly string App=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"..\vodka-v0.7.5\app"));
+    static readonly string App=Path.Combine(RuntimeLocation.Resolve(), "app");
     static readonly string Original=Path.Combine(App,"data");
     static readonly string Scratch=Path.Combine(App,"trial-tmp");
     const string Title="7952987A";
