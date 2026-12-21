@@ -10,6 +10,6 @@ internal static class RuntimeLocation {
             string value = File.ReadAllText(config).Trim();
             if (!String.IsNullOrWhiteSpace(value)) return Path.GetFullPath(value);
         }
-        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vodka");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Fun\VODKA-0.7.5");
     }
 }

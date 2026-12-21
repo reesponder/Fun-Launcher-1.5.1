@@ -93,6 +93,7 @@ internal static class Launcher
                     throw new InvalidOperationException("Fun is already open or preparing another launch.");
                 if (args.Length != 0 && !check) throw new ArgumentException("Supported option: --check");
                 if (check) return Run(DefaultProfile, true, Console.WriteLine, new LaunchPreferences(""));
+                if (!EnsureSetup()) return 0;
                 var app = new System.Windows.Application();
                 LaunchWindow view = null;
                 view = new LaunchWindow(delegate(char profile, Action<string> status) { Run(profile, false, status, view.Options); });
@@ -110,6 +111,51 @@ internal static class Launcher
             {
                 if (ownsLock) launchLock.ReleaseMutex();
             }
+        }
+    }
+
+    private static bool EnsureSetup()
+    {
+        string appRoot = Path.Combine(VodkaFolder, "app");
+        bool runtime = File.Exists(Path.Combine(appRoot, "vodka.exe")) &&
+                       File.Exists(Path.Combine(VodkaFolder, "Start VODKA.cmd"));
+        bool native = runtime && File.Exists(Path.Combine(appRoot, @"plugins\FunStarter.asi")) &&
+            File.Exists(Path.Combine(appRoot, "vise_core.dll")) &&
+            File.Exists(Path.Combine(appRoot, "xinput1_4.dll"));
+        bool graphics = runtime && File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready"));
+        if (native && graphics) return true;
+        var answer = System.Windows.MessageBox.Show(
+            runtime ? "Set up VISE, Fun Starter and the VODKA graphics components? Existing different files will be left untouched. Graphics setup downloads third-party components including MFG-Unlocker."
+                    : "Set up VODKA, VISE, Fun Starter and graphics components now? You will select your existing game executable. Graphics setup includes third-party MFG-Unlocker.",
+            "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        if (answer != System.Windows.MessageBoxResult.Yes) return false;
+        if (!runtime) RunSetupScript("Setup-Runtime.ps1", "-InstallRoot", VodkaFolder);
+        else
+        {
+            if (!native) RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot);
+            if (!graphics) RunSetupScript("Install-Graphics.ps1", "-AppRoot", appRoot);
+        }
+        return File.Exists(Path.Combine(appRoot, @"plugins\FunStarter.asi")) &&
+               File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready"));
+    }
+
+    private static void RunSetupScript(string name, string option, string target)
+    {
+        string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name);
+        if (!File.Exists(script)) throw new FileNotFoundException("Extract the complete Fun release first.", script);
+        var start = new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" " +
+                        option + " \"" + target + "\"",
+            UseShellExecute = true,
+            WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
+        };
+        using (var process = Process.Start(start))
+        {
+            if (process == null) throw new InvalidOperationException("Could not start setup.");
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new InvalidOperationException("Setup did not finish. Check the setup output and try again.");
         }
     }
 

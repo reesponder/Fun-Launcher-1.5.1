@@ -77,15 +77,21 @@ internal sealed class LaunchWindow
         }
         foreach (int delay in LaunchPreferences.Delays)
             UI<ComboBox>("Delay").Items.Add(new ComboBoxItem { Tag=delay, Content=delay+" seconds" });
+        bool arrivalInstalled = File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\FunArrival.asi"));
         foreach (string field in new[]{"PlayLocation","SettingsLocation"}) {
             var picker=UI<ComboBox>(field);
-            picker.ItemsSource=LaunchPreferences.Places;
+            picker.ItemsSource=arrivalInstalled ? LaunchPreferences.Places : new[]{LaunchPreferences.Places[0]};
+            picker.IsEnabled=arrivalInstalled;
             picker.SelectionChanged += delegate {
                 if (!ready || changing || picker.SelectedIndex<0) return;
                 prefs.Destination=picker.SelectedIndex;
                 UpdateSettings();
             };
         }
+        bool routeInstalled = File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\RouteTrial.asi"));
+        UI<Button>("RouteStart").IsEnabled=routeInstalled;
+        UI<Button>("RouteProfile").IsEnabled=routeInstalled;
+        if (!routeInstalled) UI<TextBlock>("RouteSummary").Text="RouteTrial.asi is required for route benchmarks and is not included in this preview.";
         Click("CheckHeap",CheckHeap);
         foreach(string name in new[]{"CloseCodex","CloseBrave","CloseChrome","CloseOthers"}) {
             UI<CheckBox>(name).Click += delegate {
@@ -305,6 +311,8 @@ internal sealed class LaunchWindow
     private void RouteLabels() {
         UI<TextBlock>("RouteSummary").Text=series==null?"Record a reference run with FSR 2× to start a three-hour series on a separate route save.":
             "This series ends at "+TrialMenu.Started.AddHours(3).ToLocalTime().ToString("HH:mm")+". Next profile: "+Title(next)+".";
+        if (!File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\RouteTrial.asi")))
+            UI<TextBlock>("RouteSummary").Text="RouteTrial.asi is required for route benchmarks and is not included in this preview.";
         UI<TextBlock>("RouteSummary").ToolTip=string.IsNullOrEmpty(routePlan)?null:routePlan;
         UI<Button>("RouteProfile").Content="Route profile: "+Title(routeChoice);
         UI<Button>("EndSeries").Visibility=series==null?Visibility.Collapsed:Visibility.Visible;
