@@ -17,21 +17,117 @@ The launcher's memory check requires 21 GiB of available physical RAM and enough
 
 ## In the game
 
-| Where | What you can do |
-| --- | --- |
-| **Clothing bag** | Pack up to 12 wardrobe pieces. Press **J** to browse while walking and a number to wear a piece. Press **0** for the next page. Use **H** for the side pocket and **T** at an open, stationary trunk to stow the bag. |
-| **Cop Mode** | Start a ten-minute shift, recruit a partner and use **J** in a patrol car for a traffic stop. Approach the driver's window to ask for documents, issue a warning or write a citation. |
-| **Doors & scanner** | Toggle door interactions and use **U** on a scanned vehicle in WAiNK. Use the **Report** phone app to report an NPC. |
-| **Story modules** | Link a story save, manage property and vehicles, and arrange meetings with contacts. |
-| **Wallet and Equipment** | Use the wallet action or place an equipment pickup beside Jason. Manage ammunition through the Equipment page. |
-| **Phone** | Call **Hitman Crew** from Jason’s contacts in free roam. The game displays the signal and payment prompts. |
-| **Starting location and garage** | Keep the save position or choose one of five destinations before launch. Fun Garage manages the Gauntlet Hellfire and Double-T. |
+Open **Esc → Fun** in story mode. Use **Up** and **Down** to move, **Enter** to select and **Back** to return. The seven entries below appear in the same order as the pause menu.
 
-For the in-game controls and conditions, see the [story mode guide](mod/fun/README.md) and [garage guide](mod/FunGarage.md). The release includes “Juan Martha” by La Original Banda El Limón at `Audio\Crew.mp3`. The music starts on the crew signal. Turn the camera to hear the stereo balance change, or walk away from the source to hear the track fade with distance. Set the volume percentage in `Audio\Volume.txt`, or replace the MP3 to use your own track.
+| Menu entry | Open it when you want to… |
+| --- | --- |
+| [Doors & scanner](#doors-and-scanner) | Open an interactive door or unlock the vehicle under the WAiNK scanner. |
+| [Story modules](#story-modules) | Buy a villa, test-drive a used car or meet Nora in Key Lento. |
+| [Wallet](#wallet) | Add $2,505 to the current character’s cash. |
+| [Phone](#phone) | Enable the Hitman Crew contact, choose its equipment or dismiss a call. |
+| [Equipment](#equipment) | Place one of seven pickups beside Jason or manage ammunition. |
+| [Clothing bag](#clothing-bag) | Pack clothes, change on foot, store a hand item or leave the bag in a trunk. |
+| [Cop Mode](#cop-mode) | Start a timed patrol, recruit a partner and pull over traffic. |
+
+Jason’s handset also has a [Report app](#report-app). The desktop launcher controls [starting locations and personal vehicles](#starting-locations-and-personal-vehicles).
+
+### Doors and scanner
+
+**Force doors [F]** adds an interaction to nearby doors that the game registers as movable. Face the door and use the prompt to open it. Use the prompt again to close a door you opened. **Melee activation** also lets an in-game melee action trigger the door interaction. A decorative door painted into a building has no movable door for this feature to operate.
+
+**WAiNK unlock [U]** adds **Unlock silently** to Jason’s vehicle scanner. Open the stock WAiNK tile, center the vehicle and hold your aim steady for about a second. Press **U** while the same vehicle is still centered. The game displays the result. A previously scanned vehicle can show the action again when you aim at it.
+
+### Story modules
+
+Enable **Properties**, **Vehicles** and **Contacts** individually. If **Link active save** shows **Unlinked**, select it and confirm to associate the current story save with Fun’s ownership and contacts database. Open **Key Lento** on Jason’s phone to browse the enabled listings, set a waypoint or check something you already own.
+
+| Listing | Default asking price | What you get |
+| --- | ---: | --- |
+| Capri Bay Villa | $18,500 | Waterfront interior, terrace and a private garage with an open entrance. |
+| Casanova Island Villa | $19,500 | A gated property on the Rialto Islands with a villa interior and private garage. |
+| Dinka Blista ’85 | $1,500 | A used car offered by Owen Hayes. View and test-drive it at the lot. |
+
+For a villa, follow the waypoint, view the interior and choose **Buy at asking price** or **Make an offer**. Confirm **Pay cash** on site. An owned villa adds a garage waypoint and a sale option. For the Blista, return the car to the lot and get out before confirming the purchase. Its phone entry tracks its last known location, body condition and parking status. You can park it in an owned villa’s garage. **Previous purchases** gives older saves access to the Key Lento Trailer and Willard Center Garage Space if already owned.
+
+With **Contacts** enabled, meet **Nora Alvarez** in Key Lento and exchange numbers. Her contact lets you arrange or cancel a parking-lot meeting and mark it on the map. At a meeting you can offer her a ride if the front passenger seat is free. Owning the legacy trailer also gives you the option to invite her there.
+
+### Wallet
+
+Select **Add cash**, confirm **Add $2,505?**, then resume gameplay. The money goes to the active character’s cash balance. You can use this action without a bank account.
+
+### Phone
+
+Enable **Hitman Crew** here, then call that name from Jason’s **Contacts** in free roam. **Crew equipment** switches between the **Wortham W-10** and the **hunting knife**. Bring **$10,000 cash** to place the call. Collection happens at the end of the encounter.
+
+1. The call records the nearby human NPCs within **65 metres of Jason’s position at call time**. NPCs who arrive later are outside that roster.
+2. The crew approaches on foot in a group of up to eight, with a yellow map dot for each member who appears. An indoor call depends on a walkable entrance. Wait for **Give the signal**, then press **G** to start the encounter. Before collection, **Phone → End current call** lets you dismiss the crew.
+3. After the encounter, approach the collecting crew member and press **G** at **Pay crew $10,000**. The payment window lasts **30 seconds**. Paying sends the crew away. Missing the window gives a two-second warning before the crew turns hostile.
+
+The signal starts **“Juan Martha” by La Original Banda El Limón** from a fixed point in the game world. Turning the camera changes the stereo position. Walking away or behind an obstruction changes the mix. The track follows gameplay pauses and runs for up to three minutes. To adjust it, set `Audio\Volume.txt` to a percentage from `0` to `100` (default `35`). To use your own track, replace `Audio\Crew.mp3`.
+
+If nobody is in range when you call, the contact ends the call without charging. If all remaining subjects leave the loaded world, the crew waits up to 45 seconds before cancelling without payment. For the result of a particular call, open `Fun-Crew-Hits.log` beside `vodka.exe`. The `unique_npcs_hit` field counts distinct NPCs the game credited as hit by the crew. [Crew log fields](mod/fun/README.md#reading-a-calls-hit-count)
+
+#### Report app
+
+Open **Report** on Jason’s handset, center an eligible civilian and hold **Q** for roughly **0.8 seconds**. Press **P** to send the report when prompted. **R** puts the phone away. You can follow one report at a time.
+
+Dispatch can send one or two patrol cars, depending on available units and road access. Each report rolls a **50% chance of attempted flight**. On the arrest path, the officer attempts to cuff the subject, escort them to the car, open a rear door and wait for them to board before departure. A blocked door can send the pair to the other side. The patrol can stand down if transport stays obstructed.
+
+### Equipment
+
+Stand on foot with space in front of Jason, open **Esc → Fun → Equipment** and select a **Place** entry. Return to gameplay and use the game’s normal pickup interaction on the item beside you. Place one at a time. If the placement prompt asks for level ground, move to a clear patch and select the item again.
+
+| Exact menu entry | Pickup placed on the ground |
+| --- | --- |
+| **Place sledgehammer** | The large, two-handed sledgehammer. |
+| **Place Duke 556** | The Duke 556 rifle. |
+| **Place hunting knife** | The hunting knife, also available as a crew loadout. |
+| **Place machete** | The long-bladed machete. |
+| **Place claw hammer** | The regular claw hammer, a separate pickup from the sledgehammer. |
+| **Place Wortham W-10** | The Wortham W-10 SMG used by the crew. |
+| **Place Fairview FF-SR** | The Fairview FF-SR sniper rifle in its standard game configuration. |
+
+The last two rows control ammunition for weapons you already own.
+
+- **999 ammo capacity** enables a reserve for each supported ammunition type held by the current character. The 999 limit counts rounds on hand and in reserve together. Weapons that share an ammo type draw from the same pool. Press **F3** to see those two counts and cycle through types. At a supported gun shop, **Fill to 999** or **Buy 50** opens a cash confirmation at **$1 per round**.
+- **Refill all ammo** enables the reserve and requests a free refill of all supported ammo pools found in the current inventory. Use it when you already have the weapon and want the refill without visiting a shop.
+
+### Clothing bag
+
+Select **Pick up clothing bag** to equip Jason’s duffel. The bag has **12 garment slots** and a separate **three-slot side pocket** for owned melee items. The main bag page offers **Wear a packed item**, **Pack from wardrobe**, **Unpack an item**, **Put bag in trunk** and **Leave bag at home**.
+
+| In-game situation | Controls and result |
+| --- | --- |
+| At Jason’s Keys home or a supported clothing shop | **Pack from wardrobe** lists owned pieces by name and colour. Buying a garment at the regular checkout offers **Pack** for about a minute while carrying the bag. Unpacking leaves the piece in your wardrobe. |
+| On foot with the bag | **J** opens the clothing list while you move. **1–9** wears the corresponding piece, **0** changes page, and **J** closes the list. You can change several pieces before closing it. |
+| Holding an owned melee item in free roam | Open the list with **J**, switch to the pocket with **H**, then press **T** to store the held item. With empty hands, **1–3** retrieves the selected slot. The pocket is unavailable during missions. |
+| Behind a parked car with its trunk open | In the clothing list, press **T** to stow the bag in that car. At the same open trunk, press **J** to retrieve it. If the vehicle disappears, return to Jason’s home and confirm **Recover at home**. |
+
+The pocket recognises the hammer, sledgehammer, claw hammer, crowbar, baseball bat, knife, hunting knife and machete by name. Save normally to keep the bag with that story save. **B** is a shortcut to the full bag page on foot.
+
+### Cop Mode
+
+In Jason’s free roam, select **Start** to begin a **ten-minute shift** at the station with a uniform and marked cruiser. The upper-left timer tracks gameplay time. **Add Another 10 Mins** extends the current shift. **End Cop Mode** restores civilian duty. Death or a character change also ends the shift.
+
+- **Partner.** On foot, approach an officer and choose **Recruit partner**. The officer follows and uses a free passenger seat. Approach your partner again for **Dismiss partner**.
+- **Traffic stop.** While driving the cruiser, press **J** to signal the closest eligible civilian driver within **42 metres** on roughly the same street level. Each driver makes one decision per stop, with an **80%** chance of compliance and a **20%** chance of refusal. A complying driver can stop in the lane when there is no usable shoulder.
+- **At the window.** Leave the cruiser and use **Speak with driver**. The six dialogue entries are **Request Driver's License**, **Request Vehicle Registration**, **Ask Questions**, **Issue Warning**, **Issue Citation** and **End Traffic Stop**. A warning, a citation or ending the stop releases the vehicle.
+
+### Starting locations and personal vehicles
+
+On the launcher’s **Play** tab, keep **Continue from save** to start where the game places Jason. For a different arrival, choose **Vice City Central Coast**, **Vice Keys Waterfront**, **Grassrivers**, **Port Gellhorn** or **Mount Kalaga**. A custom arrival takes effect once the save loads on foot and the destination has streamed.
+
+Fun Garage requests a **Bravado Gauntlet Hellfire** in place of Jason’s **1970 Vapid Ganado** for eligible scripted spawns. It also parks a **Dinka Double-T** near the Keys home or a confirmed custom arrival. Crowded parking triggers another search. Scenes that preload or explicitly require the original truck can still show the Ganado. The garage remembers parking hints under the current Windows account, which can carry over between story saves. [Vehicle and parking details](mod/FunGarage.md)
 
 ## Launcher
 
-**Play** selects the launch profile and starting location. **Profiles** shows the settings behind each preset. **Sessions** opens reports and CSVs from `Desktop\gtv-6.1\Raporty`. **Route** starts the driving and walking benchmark with its own test data. **Settings** controls the countdown, remembered tab and NVIDIA shader-heap check.
+| Desktop tab | What it controls |
+| --- | --- |
+| **Play** | Select the profile and starting location for this run, check available RAM and start the game. |
+| **Profiles** | Inspect or select **DLSS 2×**, **DLSS 3×**, **DLSS 4×**, **FSR 2×**, **XeSS 2×**, **CPU normal**, **CPU above normal**, **Extra render workers** or **Default streaming**. These are requested settings. The active GPU and runtime determine which modes run. |
+| **Sessions** | Reopen a run’s report and CSV from `Desktop\gtv-6.1\Raporty`. Where samples are available, the report includes P95 and P99 frame times. |
+| **Route** | Record a driving and walking reference on a separate route save, then compare profiles within the three-hour benchmark series. Route runs use their own start. |
+| **Settings** | Set the default profile, auto-start delay, available-memory display and whether to reopen the last tab and session. **Check and apply 1024 MiB** reads the NVIDIA shader-heap profile and verifies the setting after applying it. |
 
 ## Installed files
 
