@@ -27,7 +27,7 @@ The launcher's memory check requires 21 GiB of available physical RAM and enough
 | **Phone** | Call **Hitman Crew** from Jason’s contacts in free roam. The game displays the signal and payment prompts. |
 | **Starting location and garage** | Keep the save position or choose one of five destinations before launch. Fun Garage manages the Gauntlet Hellfire and Double-T. |
 
-For the in-game controls and conditions, see the [story mode guide](mod/fun/README.md) and [garage guide](mod/FunGarage.md). To use your own soundtrack, put a locally supplied track at `Audio\Crew.mp3` beside the launcher. Set the percentage in `Audio\Volume.txt`.
+For the in-game controls and conditions, see the [story mode guide](mod/fun/README.md) and [garage guide](mod/FunGarage.md). The release includes “Juan Martha” by La Original Banda El Limón at `Audio\Crew.mp3`. The music starts on the crew signal. Turn the camera to hear the stereo balance change, or walk away from the source to hear the track fade with distance. Set the volume percentage in `Audio\Volume.txt`, or replace the MP3 to use your own track.
 
 ## Launcher
 
