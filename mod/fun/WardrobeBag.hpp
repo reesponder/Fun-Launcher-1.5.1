@@ -4,6 +4,7 @@
 #include "BagPurchases.hpp"
 #include "FunHud.hpp"
 #include "BagPocket.hpp"
+#include "SyringeKit.hpp"
 
 namespace story {
 class WardrobeBag {
@@ -20,11 +21,12 @@ class WardrobeBag {
     BagClothes clothes;
     BagPurchases purchases;
     BagPocket pocket;
+    SyringeKit* kit{};
     uint32_t offered{};
     BagWorld world;
     Handle player{};
     View view=View::Main;
-    bool initialized{},readable{},isJason{},pendingPage{},worldPage{};
+    bool initialized{},readable{},isJason{},pendingPage{},worldPage{},equipOnSpawn{};
     uint64_t generation{};
     Clock nextRead{},nextWorld{},nextCheck{},noticeUntil{};
     bool changingOutfit{};
@@ -54,11 +56,12 @@ class WardrobeBag {
         if(!ok){readable=false;return;}
         if(!initialized||gen!=generation){
             // After a story reload the engine can recycle old entity handles.
-            initialized=true;generation=gen;world.startGeneration(gen);clothes.cancel();purchases.reset();player={};
+            initialized=true;generation=gen;equipOnSpawn=true;world.startGeneration(gen);clothes.cancel();purchases.reset();player={};
             hide(ui);resetList();view=View::Main;pendingPage=false;status.clear();nextWorld=0;
         }
         readable=present==0 || (present==1&&size==sizeof disk&&valid(disk));
-        if(readable){saved=present==0?Record{}:disk;pocket.load(ui,gen);}
+        if(readable)saved=present==0?Record{}:disk;
+        pocket.load(ui,gen);
     }
     bool commit(UI& ui,const Record& updated,Clock now){
         if(!readable||!valid(updated)||
@@ -71,6 +74,23 @@ class WardrobeBag {
         logger.log(VISE_LOG_INFO,line);return true;
     }
     bool accessible() const{return readable&&isJason&&saved.location==Carried;}
+    // A trunk marker identifies a vehicle instance in the old world. The
+    // wardrobe belongs to the save even if that instance never streams again.
+    bool equipForSpawn(UI& ui,Inv& api,Clock now){
+        if(!equipOnSpawn)return true;
+        if(!readable||!isJason)return false;
+        if(saved.location!=Carried){
+            const auto trunkToken=saved.token;
+            auto next=saved;
+            next.location=Carried;next.token=0;
+            if(!commit(ui,next,now))return false;
+            if(trunkToken)world.untag(api,trunkToken);
+            world.resumeAfterRespawn();
+            logger.log(VISE_LOG_INFO,"Clothing bag: equipped on spawn with saved contents");
+        }
+        equipOnSpawn=false;
+        return true;
+    }
     bool packingSite() const{return world.shop||world.home;}
     bool contains(uint32_t hash) const{
         return std::find(saved.items.begin(),saved.items.begin()+saved.count,hash)!=saved.items.begin()+saved.count;
@@ -99,7 +119,7 @@ class WardrobeBag {
         if(saved.location==Available||saved.location==Home)return "Pick up clothing bag";
         if(saved.location==Trunk)return world.home&&!world.openCar.valid()?"Recover at home":"Take from trunk";
         switch(i){
-            case 0:return "Wear a packed item";
+            case 0:return "Wear or remove a packed item";
             case 1:return "Pack from wardrobe";
             case 2:return "Unpack an item";
             case 3:return "Put bag in trunk";
@@ -109,11 +129,15 @@ class WardrobeBag {
     void main(size_t row=0){view=View::Main;cursor=row;owned.clear();scanning=false;}
     std::string contextLabel;
     Clock messageAt{};
-    int lastSlot=-1;
-    unsigned quickPage{};
+    int selected{},top{};
+    enum class Extra {None,Store,Trunk,Pack};
+    Extra shownExtra=Extra::None;
+    Clock nextPanel{},nextLook{};
+    bool outfitKnown{};
+    std::vector<uint32_t> worn;
     BagPanel quick;
     void closeQuick(){
-        quick={};quickPage=0;lastSlot=-1;
+        quick={};selected=top=0;nextPanel=nextLook=0;shownExtra=Extra::None;worn.clear();
     }
     void context(Inv& api,bool allow){
         contextLabel.clear();
@@ -134,28 +158,61 @@ class WardrobeBag {
         if(name.starts_with("Item 0x"))name=catalog::kWardrobeCategories[item->category_idx].name;
         return name;
     }
-    void refreshPanel(Clock now){
-        if(!quick.open)return;
-        quick.pocket={funkeys::pocket,quick.gear?"Clothes":"Pocket"};
-        if(quick.gear){
-            quick.size=3;quick.total=pocket.count();quick.selected=-1;
-            for(unsigned i=0;i<3;++i)quick.labels[i]=pocket.name(i);
-            quick.extra={funkeys::trunk,"Store"};
-            quick.info=now<messageAt?status:"Select a slot to retrieve the item.";
-            return;
-        }
-        if(saved.count<=9)quickPage=0;
-        unsigned base=quickPage*9;
-        quick.page=quickPage;quick.total=saved.count;
-        quick.size=std::min<unsigned>(9,saved.count-base);
-        for(unsigned i=0;i<quick.size;++i)quick.labels[i]=shortLabel(saved.items[base+i]);
-        quick.selected=lastSlot>=int(base)&&lastSlot<int(base+quick.size)?lastSlot-int(base):-1;
-        quick.extra={};
-        if(world.openCar.valid())quick.extra={funkeys::trunk,"Stow"};
-        else if(packingSite()||purchases.front(now))quick.extra={funkeys::trunk,"Pack"};
-        quick.info=now<messageAt?status:"";
+    int itemCount()const{
+        int count=int(saved.count);
+        for(int i=0;i<4;++i)if(pocket.occupied(i))++count;
+        return count+(kit&&kit->count()?1:0);
     }
-    void quickInput(UI& ui,Inv& api,Clock now,bool allowed,bool toggle,int number,bool extra,bool side){
+    bool syringeRow(int row)const{return kit&&kit->count()&&row==itemCount()-1;}
+    int pocketAt(int row)const{
+        row-=int(saved.count);
+        for(int i=0;i<4&&row>=0;++i)if(pocket.occupied(i)&&row--==0)return i;
+        return -1;
+    }
+    bool wearing(uint32_t hash)const{return std::find(worn.begin(),worn.end(),hash)!=worn.end();}
+    Extra contextExtra(const BagPocket::Offer& offer,Clock now)const{
+        if(clothes.busy()||pocket.busy())return Extra::None;
+        if(offer.holding)return offer.slot>=0?Extra::Store:Extra::None;
+        if(world.openCar.valid())return Extra::Trunk;
+        if(packingSite()||purchases.front(now))return Extra::Pack;
+        return Extra::None;
+    }
+    void refreshPanel(Inv& api,Clock now){
+        if(!quick.open)return;
+        if(now>=nextLook&&!clothes.busy()){
+            outfitKnown=clothes.snapshot(api,player,worn);nextLook=now+2000;
+        }
+        nextPanel=now+300;
+        const int rows=itemCount();
+        selected=std::clamp(selected,0,std::max(0,rows-1));
+        const int visible=std::min(rows,int(quick.labels.size()));
+        top=visible?std::clamp(top,std::max(0,selected-visible+1),std::min(selected,rows-visible)):0;
+        quick.size=unsigned(visible);quick.selected=rows?selected-top:-1;
+        quick.position=rows?selected+1:0;quick.rows=rows;
+        int melee=0;for(int i=0;i<3;++i)if(pocket.occupied(i))++melee;
+        quick.capacity="Clothes "+std::to_string(saved.count)+"/12    Melee "+std::to_string(melee)+"/3    Firearm "+(pocket.occupied(3)?"1/1":"0/1");
+        for(int i=0;i<visible;++i){
+            const int row=top+i;
+            if(row<int(saved.count)){
+                const auto hash=saved.items[row];
+                quick.labels[i]=shortLabel(hash)+(wearing(hash)?"  (worn)":"");
+            }else if(syringeRow(row)){
+                quick.labels[i]="Syringe  x"+std::to_string(kit->count())+(kit->drawn()?"  (equipped)":"");
+            }else{
+                const int slot=pocketAt(row);
+                quick.labels[i]=std::string(slot==3?"Firearm   ":"Melee   ")+pocket.name(slot);
+            }
+        }
+        quick.verb=selected<int(saved.count)?(!outfitKnown?"Change":wearing(saved.items[selected])?"Take off":"Wear"):"Retrieve";
+        if(syringeRow(selected))quick.verb=kit->drawn()?"Put away":"Equip";
+        auto offer=pocket.offer(api,player);
+        shownExtra=contextExtra(offer,now);quick.extra={};
+        if(shownExtra==Extra::Store)quick.extra={funkeys::trunk,"Store held weapon"};
+        if(shownExtra==Extra::Trunk)quick.extra={funkeys::trunk,"Stow bag in trunk"};
+        if(shownExtra==Extra::Pack)quick.extra={funkeys::trunk,"Pack clothes"};
+        quick.info=now<messageAt?status:offer.reason;
+    }
+    void quickInput(UI& ui,Inv& api,Clock now,bool allowed,bool toggle,Input nav,bool extra){
         if(!allowed){closeQuick();return;}
         if(toggle){
             if(quick.open){closeQuick();return;}
@@ -173,43 +230,40 @@ class WardrobeBag {
                 }
                 return;
             }
-            quick.open=true;lastSlot=-1;quickPage=0;
+            quick.open=true;selected=top=0;nextLook=0;
             logger.log(VISE_LOG_INFO,"Clothing bag: quick list open");
-            refreshPanel(now);return;
+            refreshPanel(api,now);return;
         }
         if(!quick.open)return;
         if(!accessible()){closeQuick();return;}
-        if(side){
-            quick.gear=!quick.gear;messageAt=0;
-        }else if(quick.gear){
-            if(extra||number>0){
-                if(clothes.busy())say("Finish changing first.",now);
-                else say(pocket.action(ui,api,player,extra?0:number,now),now);
-            }
-        }else if(pocket.busy()){
-            if(extra||number>=0)say("Finishing the last transfer.",now);
-        }else if(extra){
+        const int rows=itemCount();
+        if(rows&&(nav==Input::Next||nav==Input::Prev))
+            selected=(selected+(nav==Input::Next?1:rows-1))%rows;
+        if(extra){
             world.sample(api,player,true);
-            if(world.openCar.valid()){
-                if(clothes.busy()){say("Finish changing first.",now);}
-                else transfer(ui,api,now);
-            }else if(auto fresh=purchases.front(now);fresh&&saved.count<12&&!contains(fresh)&&clothes.owned(api,fresh)){
-                auto next=saved;next.items[next.count++]=fresh;
-                if(commit(ui,next,now)){purchases.consume(fresh);say("Added to bag.",now);}
-            }else if(packingSite()){
-                closeQuick();main(1);pendingPage=worldPage=true;
-                view=View::Pack;startList(api,now);return;
+            const auto offer=pocket.offer(api,player);
+            const auto current=contextExtra(offer,now);
+            // Do not execute a different T action if the hand or trunk changed since the last frame.
+            if(current!=shownExtra){refreshPanel(api,now);return;}
+            if(current==Extra::Store)say(pocket.store(ui,api,player,now),now);
+            else if(current==Extra::Trunk)transfer(ui,api,now);
+            else if(current==Extra::Pack){
+                auto fresh=purchases.front(now);
+                if(fresh&&saved.count<12&&!contains(fresh)&&clothes.owned(api,fresh)){
+                    auto next=saved;next.items[next.count++]=fresh;
+                    if(commit(ui,next,now)){purchases.consume(fresh);say("Added to bag.",now);}
+                }else if(packingSite()){
+                    closeQuick();main(1);pendingPage=worldPage=true;
+                    view=View::Pack;startList(api,now);return;
+                }
             }
-        }else if(number==0&&saved.count>9){
-            quickPage^=1u;
-        }else if(number>0&&number<=9){
-            const auto idx=9*quickPage+unsigned(number-1);
-            if(idx<saved.count){
-                if(!clothes.busy())lastSlot=int(idx);
-                say(clothes.wear(api,player,saved.items[idx],now),now);
-            }else say("Empty slot.",now);
+        }else if(nav==Input::Select&&selected<rows){
+            if(clothes.busy()||pocket.busy())say("Finish the current change first.",now);
+            else if(selected<int(saved.count))say(clothes.toggle(api,player,saved.items[selected],now),now);
+            else if(syringeRow(selected))say(kit->toggle(api,player,now),now);
+            else say(pocket.retrieve(ui,api,player,pocketAt(selected),now),now);
         }
-        refreshPanel(now);
+        if(extra||nav!=Input::None||now>=nextPanel)refreshPanel(api,now);
     }
     void transfer(UI& ui,Inv& api,Clock now){
         if(!world.openCar.valid()){
@@ -239,17 +293,19 @@ class WardrobeBag {
         }
     }
 public:
-    void setup(vise::Host host){
-        logger=host;clothes.setup(host);world.setup(host);
-
+    void useEquipment(SyringeKit& equipment){kit=&equipment;}
+    void setup(vise::Host host,UI& ui){
+        logger=host;clothes.setup(host);world.setup(host);pocket.setup(host);
+        // Register both save keys before waiting for a controllable character.
+        readSave(ui,GetTickCount64());
         host.log(VISE_LOG_INFO,"Clothing bag: wardrobe and native carry ready");
     }
     const BagPanel& panel()const{return quick;}
     funkeys::Hint hint()const{return contextLabel.empty()?funkeys::Hint{}:funkeys::Hint{funkeys::bag,contextLabel.c_str()};}
-    void tick(UI& ui,Inv& api,Clock now,bool menuActive,bool worldKey,bool focus,bool changing,bool toggle,int number,bool extra,bool side){
+    void tick(UI& ui,Inv& api,Clock now,bool menuActive,bool worldKey,bool focus,bool changing,bool toggle,Input nav,bool extra){
         if(changing!=changingOutfit){changingOutfit=changing;nextWorld=0;}
         if(!nextRead||now>=nextRead)readSave(ui,now);
-        if(now>=nextWorld||toggle||extra||number>=0){
+        if(now>=nextWorld||toggle||extra){
             nextWorld=now+(visiting?180:350);
             Handle h=api.call<Handle>(n::PLAYER::PLAYER_PED_ID);
             bool live=h.valid()&&api.call<bool>(n::ENTITY::DOES_ENTITY_EXIST,h)&&
@@ -258,6 +314,7 @@ public:
             isJason=live&&api.call<uint32_t>(n::INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED,h)==0xC0000003u;
             if(h!=player){pocket.cancel();closeQuick();purchases.reset();clothes.finish(api);resetList();view=View::Main;player=h;}
             if(isJason&&readable){
+                if(!equipForSpawn(ui,api,now))return;
                 world.sample(api,h,saved.location==Carried||saved.location==Trunk);
                 auto move=world.observe(api,h,saved.location,saved.token,now,changing);
                 if(move==BagWorld::Movement::Stowed||move==BagWorld::Movement::Taken){
@@ -282,9 +339,9 @@ public:
             if(fresh&&saved.count<12&&!contains(fresh)){offered=fresh;view=View::Recent;}
         }
         if(readable&&isJason&&pocket.busy()){
-            if(auto msg=pocket.poll(ui,api,player,now))say(msg,now);
+            if(auto msg=pocket.poll(ui,api,player,now)){say(msg,now);nextPanel=0;}
         }
-        quickInput(ui,api,now,worldInput&&!pendingPage&&!changing,toggle,number,extra,side);
+        quickInput(ui,api,now,worldInput&&!pendingPage&&!changing,toggle,nav,extra);
         context(api,worldInput&&!pendingPage&&!changing);
         if(visiting&&view==View::Pack&&isJason&&readable&&now>=nextCheck){
             nextCheck=now+50;
@@ -297,7 +354,7 @@ public:
         if(isJason&&readable&&clothes.busy()){
             int32_t mission=1;
             bool free=ui.mission_flag_get&&ui.mission_flag_get(ui.ctx,&mission)==VISE_OK&&mission==0;
-            if(auto msg=clothes.poll(api,player,free,now))say(msg,now);
+            if(auto msg=clothes.poll(api,player,free,now)){say(msg,now);nextLook=nextPanel=0;}
         }
     }
     bool takeOpen(){bool open=pendingPage;pendingPage=false;return open;}
@@ -307,7 +364,7 @@ public:
         readSave(ui,now);
         if(readable)clothes.finish(api);else clothes.cancel();
         close();hide(ui);resetList();purchases.reset();player={};isJason=false;
-        world.resumeAfterRespawn();nextWorld=0;
+        world.resumeAfterRespawn();equipOnSpawn=true;nextWorld=0;
     }
     void open(bool fromWorld){
         closeQuick();visiting=true;worldPage=fromWorld;if(!fromWorld)main();
@@ -370,6 +427,7 @@ public:
             return false;
         }
         if(!accessible()||!count||cursor>=count)return false;
+        if(pocket.busy()||clothes.busy()){say("Finish the current change first.",now);return false;}
         if(view==View::Pack){
             if(!packingSite() || cursor>=owned.size())return false;
             auto hash=owned[cursor];
@@ -383,7 +441,7 @@ public:
             }
         }else if(cursor<saved.count){
             auto hash=saved.items[cursor];
-            if(view==View::Wear)say(clothes.wear(api,player,hash,now),now);
+            if(view==View::Wear)say(clothes.toggle(api,player,hash,now),now);
             if(view==View::Unpack){
                 std::move(next.items.begin()+cursor+1,next.items.begin()+next.count,next.items.begin()+cursor);
                 next.items[--next.count]=0;
@@ -416,7 +474,7 @@ public:
             std::snprintf(p.body,sizeof p.body,"%s",body.c_str());return p;
         }
         const size_t count=rows();
-        const char* verb=view==View::Pack?"Pack":view==View::Wear?"Wear":"Unpack";
+        const char* verb=view==View::Pack?"Pack":view==View::Wear?"Wear / take off":"Unpack";
         p.primary=verb;
         std::snprintf(p.heading,sizeof p.heading,"%s clothing    %zu / %zu",verb,count?cursor+1:0,count);
         const uint32_t id=cursor<count?(view==View::Pack?owned[cursor]:saved.items[cursor]):0;
@@ -430,4 +488,3 @@ public:
     void shutdown(UI& ui,Inv& api){hide(ui);clothes.finish(api);world.handoff(api);}
 };
 }
-

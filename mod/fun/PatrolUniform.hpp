@@ -1,5 +1,6 @@
 #pragma once
 #include "PatrolWorld.hpp"
+#include "CrewWardrobe.hpp"
 
 namespace story::patrol {
 // Only plain item/variant pairs go into a save. Engine collection and entity handles

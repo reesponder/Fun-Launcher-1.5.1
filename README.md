@@ -1,16 +1,16 @@
-# Fun 1.5.1 · Story Mode
+# Fun 1.6.1 · Story Mode
 
 Fun adds a page to the pause menu in Jason’s story mode. Open **Esc → Fun** to start a patrol, pack a change of clothes, manage properties, or configure the phone and scanner. The desktop launcher installs the plugins, starts their controller with the game and collects the session report when you exit.
 
-**[Download Fun 1.5.1 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.5.1-story.1/Fun-1.5.1-Story-Mode.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.5.1-story.1)
+**[Download Fun 1.6.1 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.6.1/Fun-1.6.1-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.6.1)
 
 <img src="Launcher-preview.png" alt="The Play tab with launch profile, starting location and Start game" width="680">
 
 ## First launch
 
-1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.5.1.exe**.
-2. Accept setup and select your installed **game_scarlett_master.exe**. You can paste its full path into the file picker. The mod targets game build **1.0.2.1** on 64-bit Windows.
-3. Setup downloads VODKA 0.7.5, VISE 0.9.1 and the graphics components into `%LOCALAPPDATA%\Fun\VODKA-0.7.5\app`. Keep internet access available during the first setup. The game and saves are supplied by the player.
+1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.6.1.exe**.
+2. If you already play with VODKA 0.7.5, select your installed **vodka.exe**. If prompted, select **game_scarlett_master.exe** next. Fun installs its plugins into that runtime and uses its existing graphics files. When Fun finds **Start VODKA.cmd** next to the executable or above its `app` folder, it uses that starter for normal play. The mod targets game build **1.0.2.1** on 64-bit Windows.
+3. For a separate install, select **game_scarlett_master.exe** in the first picker. Fun also offers this option if the selected VODKA executable has a different build. This path downloads VODKA 0.7.5, VISE 0.9.1 and the graphics components into `%LOCALAPPDATA%\Fun\VODKA-0.7.5\app`. Keep internet access available during the first setup. The game and saves are supplied by the player.
 4. Choose **Continue from save** on the Play tab and start the game. Once Jason is in free roam, press **Esc**, select **Fun**, and open **Clothing bag** or **Cop Mode**. The launcher starts the controller in the background.
 
 The launcher's memory check requires 21 GiB of available physical RAM and enough commit headroom. The default profile requests DLSS 3× at 1920 × 1080. Frame generation support depends on the GPU, driver and runtime. Graphics setup installs D3D12, DLSS, Streamline, MFG-Unlocker, FSR, XeSS and SDL3.
@@ -25,7 +25,7 @@ Open **Esc → Fun** in story mode. Use **Up** and **Down** to move, **Enter** t
 | [Story modules](#story-modules) | Buy a villa, test-drive a used car or meet Nora in Key Lento. |
 | [Wallet](#wallet) | Add $2,505 to the current character’s cash. |
 | [Phone](#phone) | Enable the Hitman Crew contact, choose its equipment or dismiss a call. |
-| [Equipment](#equipment) | Place one of seven pickups beside Jason or manage ammunition. |
+| [Equipment](#equipment) | Place one of eight pickups beside Jason or manage ammunition. |
 | [Clothing bag](#clothing-bag) | Pack clothes, change on foot, store a hand item or leave the bag in a trunk. |
 | [Cop Mode](#cop-mode) | Start a timed patrol, recruit a partner and pull over traffic. |
 
@@ -86,6 +86,9 @@ Stand on foot with space in front of Jason, open **Esc → Fun → Equipment** a
 | **Place claw hammer** | The regular claw hammer, a separate pickup from the sledgehammer. |
 | **Place Wortham W-10** | The Wortham W-10 SMG used by the crew. |
 | **Place Fairview FF-SR** | The Fairview FF-SR sniper rifle in its standard game configuration. |
+| **Place syringe** | A recoverable syringe. Press **E** to pick it up. **R** uses it up close. Hold the right mouse button and click the left to throw. |
+
+**Equip syringe** draws or puts away a collected syringe. A hit on an eligible pedestrian requests a 90-second knockout. Getting up is deferred while the game reports the pedestrian as carried or stored.
 
 The last two rows control ammunition for weapons you already own.
 
@@ -94,13 +97,13 @@ The last two rows control ammunition for weapons you already own.
 
 ### Clothing bag
 
-Select **Pick up clothing bag** to equip Jason’s duffel. The bag has **12 garment slots** and a separate **three-slot side pocket** for owned melee items. The main bag page offers **Wear a packed item**, **Pack from wardrobe**, **Unpack an item**, **Put bag in trunk** and **Leave bag at home**.
+Jason equips the duffel when his story save loads and when he respawns. The bag has **12 garment slots**, **three melee slots** and **one firearm slot**.
 
 | In-game situation | Controls and result |
 | --- | --- |
 | At Jason’s Keys home or a supported clothing shop | **Pack from wardrobe** lists owned pieces by name and colour. Buying a garment at the regular checkout offers **Pack** for about a minute while carrying the bag. Unpacking leaves the piece in your wardrobe. |
-| On foot with the bag | **J** opens the clothing list while you move. **1–9** wears the corresponding piece, **0** changes page, and **J** closes the list. You can change several pieces before closing it. |
-| Holding an owned melee item in free roam | Open the list with **J**, switch to the pocket with **H**, then press **T** to store the held item. With empty hands, **1–3** retrieves the selected slot. The pocket is unavailable during missions. |
+| On foot with the bag | **J** opens the clothing list while you move. **Up/Down** highlights an item, **Enter** wears or removes it, and **J** closes the list. You can change several pieces before closing it. |
+| Holding an owned melee item in free roam | Open the list with **J** and press **T** to store a supported held weapon. With empty hands, highlight it and press **Enter** to retrieve it. The pocket is unavailable during missions. |
 | Behind a parked car with its trunk open | In the clothing list, press **T** to stow the bag in that car. At the same open trunk, press **J** to retrieve it. If the vehicle disappears, return to Jason’s home and confirm **Recover at home**. |
 
 The pocket recognises the hammer, sledgehammer, claw hammer, crowbar, baseball bat, knife, hunting knife and machete by name. Save normally to keep the bag with that story save. **B** is a shortcut to the full bag page on foot.
@@ -133,14 +136,14 @@ Fun Garage requests a **Bravado Gauntlet Hellfire** in place of Jason’s **1970
 
 | File in the extracted ZIP | Role |
 | --- | --- |
-| `Fun 1.5.1.exe` | Launcher and first-run setup |
+| `Fun 1.6.1.exe` | Launcher and first-run setup |
 | `DoorBreach.exe` | Background story controller, save-linked database and optional audio |
 | `payload/plugins/Fun.asi` | Native **Esc → Fun** page, wardrobe, phone, equipment and patrol |
 | `payload/plugins/DoorBreach.asi` | Doors, scanner, properties, vehicles and other story functions |
 | `payload/plugins/FunArrival.asi`, `payload/scripts/FunGarage.luau` | Arrival and garage |
 | `payload/plugins/RouteTrial.asi`, `DriveReport.exe` | Benchmark and session reporting |
 
-Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.5.1: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
+Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.6.1: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
 
 ## Upgrading from a preview
 
@@ -156,6 +159,6 @@ Graphics setup still needs internet access on first use. The installer records t
 
 ## Building
 
-Run `Build.ps1` for the WPF launcher and report utility. Run `Build-Native.ps1 -Compiler 'C:\llvm-mingw\bin\clang++.exe'` for the gameplay modules and controller. The scripts use the x64 .NET Framework 4.x compiler on Windows. The native build targets x86-64 Windows with LLVM-MinGW and C++20. Use `-OutputPath` with the native build to keep the released binaries intact.
+Run `Build.ps1` for the WPF launcher and report utility. Run `Build-Native.ps1 -Compiler 'C:\llvm-mingw\bin\clang++.exe'` for the gameplay modules and controller. The scripts use the x64 .NET Framework 4.x compiler on Windows. The native build targets x86-64 Windows with LLVM-MinGW and C++20. Use `-OutputPath` with the native build to keep the released binaries intact. To package the built files, run `.\Package.ps1 -DestinationDirectory .\dist`. The version comes from `mod/fun/Version.hpp`.
 
 Gameplay sources are in `mod/fun` and `mod/expansion`. VISE headers and wardrobe support are in `mod/vendor`. The loader and graphics runtimes come from the upstream releases. [VODKA 0.7.5](https://github.com/skuza-oss/vodka/releases/tag/v0.7.5) · [VISE 0.9.1](https://github.com/letilav0/VISE/releases/tag/v0.9.1) · [VISE license](mod/vendor/VISE-LICENSE.txt) · [Gidole font license](fonts/OFL.txt)

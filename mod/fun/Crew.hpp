@@ -1,7 +1,7 @@
 #pragma once
 #include <vise_game.hpp>
 #include <vise/game_ui.hpp>
-#include "CrewWardrobe.hpp"
+#include "CrewCast.hpp"
 #include "Hints.hpp"
 #include <windows.h>
 #include <algorithm>
@@ -42,7 +42,6 @@ size_t copyResult(uintptr_t address,std::array<T,N>& out){
 struct Crew {
     static constexpr int Fee=10000;
     static constexpr uint32_t Knife=0x6B992EEEu,Smg=0x241C85A2u;
-    static constexpr uint64_t CrewModel=CrewWardrobe::outfitModel;
     static constexpr int Cast=8;
     static constexpr float CallRadius=65.f;
     enum class Phase {Idle, Dispatch, Scene, Collect, Pay, Warning, Return, Away, Hostile};
@@ -54,7 +53,7 @@ struct Crew {
         Clock nextBlip{}, nextWalk{}, nextFacing{};
         bool viaEntrance{};
         size_t entranceStep{};
-        Clock order{},nextEquip{},appearanceDeadline{},nextArmCheck{},ammoDiagnostic{};
+        Clock order{},nextEquip{},nextArmCheck{},ammoDiagnostic{};
         Clock nextFireTask{},nextClipSample{};
         alignas(16) std::array<uint32_t,4> magazine{};
         int initialClip{-1};
@@ -71,14 +70,15 @@ struct Crew {
     };
     struct Spawn {
         Point at{};
-        Clock issued{}, next{};
+        Clock issued{}, next{},modelSince{};
         unsigned candidate{};
+        unsigned refused{};
         int actor{};
-        bool pending{};
+        bool pending{},modelRequested{};
     } spawn;
     vise::Host host{nullptr}; Inv api{}; UI* ui{};
     uint64_t createPed{},give{},cash{};
-    CrewWardrobe wardrobe;
+    CrewCast cast;
     Handle player{};Point site{};std::array<Actor,Cast> actors{};
     Phase phase=Phase::Idle;
     uint32_t selected=Smg,item=Smg;uint64_t generation{};
@@ -123,7 +123,7 @@ struct Crew {
         }
     }
     void setup(vise::Host h,UI* u){
-        host=h;api=Inv(h);ui=u;wardrobe.setup(h);
+        host=h;api=Inv(h);ui=u;
         h.resolve_native_name("VISE::_CREATE_PED",&createPed);
         h.resolve_native_name("VISE::_GIVE_ITEM_TO_PED",&give);
         h.resolve_native_name("VISE::_ADD_CASH",&cash);
@@ -152,7 +152,6 @@ struct Crew {
     void reset(bool sameWorld=true){
         finishHitLog("interrupted");
         hidePrompt();
-        if(sameWorld)wardrobe.release(api);
         if(sameWorld){
             auto map=vise::game::Map(api);
             for(auto& a:actors)if(a.blip)map.remove_blip(a.blip);
@@ -168,7 +167,7 @@ struct Crew {
                 }else vise::game::Ped::delete_ped(api,a.ped);
             }
         }
-        api.invoke_void(n::STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED,CrewModel);
+        releaseCastModel();
         auto choice=selected;auto h=host;auto u=ui;
         const auto observer=observed;const auto outside=lastOutside;const auto path=entrancePath;
         const size_t count=entranceCount;const bool keepEntrance=sameWorld&&haveOutside;
@@ -197,8 +196,8 @@ struct Crew {
         item=selected;called=now;change(Phase::Dispatch,now);
         hitCall=++nextCallNumber;
         beginHitLog();
-        api.invoke_void(n::STREAMING::REQUEST_MODEL,CrewModel);
-        wardrobe.rememberClothing(api,player);wardrobe.warm(api,now);snapshotLocals();
+        cast.shuffle(static_cast<uint32_t>(GetTickCount64()) ^ GetCurrentProcessId() ^ hitCall);
+        snapshotLocals();
         if(locals.empty()){
             reset();
             return "No nearby subjects at the call location. No charge.";
@@ -255,10 +254,31 @@ struct Crew {
         if(a.blip && !api.call<bool>(n::MAP::_BLIP_OVERRIDE_COLOUR,a.blip,true,0x96085F9Cu))
             host.log(VISE_LOG_WARN,"Fun: map rejected yellow override; using objective dot");
     }
+    void releaseCastModel(){
+        if(spawn.modelRequested)
+            api.invoke_void(n::STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED,cast.choices.front().hash);
+        spawn.modelRequested=false;
+    }
+    void advanceCast(bool keep,Clock now,const char* result){
+        char line[150]{};
+        std::snprintf(line,sizeof line,"Fun crew cast: %s - %s",cast.choices.front().name,result);
+        host.log(keep?VISE_LOG_INFO:VISE_LOG_WARN,line);
+        releaseCastModel();cast.advance(keep);
+        spawn.pending=false;spawn.refused=0;spawn.next=now+200;
+    }
     void spawnNext(Clock now){
         if(spawn.actor==Cast || now<spawn.next)return;
-        if(!api.call<bool>(n::STREAMING::HAS_MODEL_LOADED,CrewModel)){
-            api.invoke_void(n::STREAMING::REQUEST_MODEL,CrewModel);
+        if(!cast.count){stop("Civilian appearances unavailable. No charge.");return;}
+        const auto model=cast.choices.front().hash;
+        if(!spawn.modelRequested){
+            if(!api.call<bool>(n::STREAMING::IS_MODEL_A_PED,model)){
+                advanceCast(false,now,"model unavailable");return;
+            }
+            api.invoke_void(n::STREAMING::REQUEST_MODEL,model);
+            spawn.modelRequested=true;spawn.modelSince=now;
+        }
+        if(!spawn.pending && !api.call<bool>(n::STREAMING::HAS_MODEL_LOADED,model)){
+            if(now-spawn.modelSince>=8000){advanceCast(false,now,"model stream timed out");return;}
             spawn.next=now+450;return;
         }
         if(!spawn.pending){
@@ -266,35 +286,34 @@ struct Crew {
             const auto candidate=exteriorSpawn(++spawn.candidate);
             if(!candidate)return;
             spawn.at=*candidate;
-            spawn.pending=api.call<int>(createPed,CrewModel,*candidate,0.f)==1;
+            spawn.pending=api.call<int>(createPed,model,*candidate,0.f)==1;
             spawn.issued=now;
+            if(!spawn.pending && ++spawn.refused>=3)advanceCast(false,now,"spawn request declined");
             return;
         }
         spawn.next=now+110;
         const auto h=pedAt(spawn.at);
-        if(!exists(h)||ours(h)||api.call<uint64_t>(n::ENTITY::GET_ENTITY_MODEL,h)!=CrewModel){
-            if(now-spawn.issued>11000) { spawn.pending=false; report(spawn.actor,"spawn not confirmed"); }
+        if(!exists(h)||ours(h)||api.call<uint64_t>(n::ENTITY::GET_ENTITY_MODEL,h)!=model){
+            if(now-spawn.issued>11000)advanceCast(false,now,"spawn not confirmed");
             return;
+        }
+        constexpr auto copGroup=vise::game::joaat32("COP");
+        if(api.try_call<bool>(n::PED::_IS_PED_A_COP,h).value_or(true) ||
+           api.call<uint32_t>(n::PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH,h)==copGroup ||
+           api.call<uint32_t>(n::PED::GET_PED_RELATIONSHIP_GROUP_HASH,h)==copGroup){
+            advanceCast(false,now,"not confirmed civilian");return;
         }
         api.invoke_void(n::ENTITY::SET_ENTITY_AS_MISSION_ENTITY,h,true,true);
         auto& a=actors[spawn.actor];
         a.ped=h;a.origin=spawn.at;a.viaEntrance=useOutside;
-        a.appearanceDeadline=now+12000;
         vise::game::Entity(api,h).set_visible(true);
         api.invoke_void(n::PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS,h,true);
         report(spawn.actor,"exterior spawn confirmed",gap(spawn.at,site));
         ++spawn.actor;
-        spawn.pending=false;spawn.next=now+350;
+        advanceCast(true,now,"confirmed civilian, native outfit");spawn.next=now+350;
     }
-    void appearanceAndEquipment(int i,Clock now){
-        auto& a=actors[i];if((!a.appearanceDeadline&&a.issued)||!a.ped.valid()||!exists(a.ped))return;
-        if(a.appearanceDeadline&&wardrobe.dress(api,i,a.ped,now)){
-            a.appearanceDeadline=0;
-            report(i,"clothing verified");
-        }else if(a.appearanceDeadline&&now>=a.appearanceDeadline){
-            a.appearanceDeadline=0;wardrobe.clear(api,wardrobe.fits[i]);
-            report(i,"using native appearance; optional clothing readback unavailable");
-        }
+    void equip(int i,Clock now){
+        auto& a=actors[i];
         if(now<a.nextEquip||a.issued)return;
         a.nextEquip=now+800;
         auto weapon=vise::game::Weapon(api);
@@ -364,9 +383,9 @@ struct Crew {
     }
     void approach(Clock now,bool command){
         spawnNext(now);
+        if(phase!=Phase::Dispatch)return;
         if(now<nextApproach && !command)return;
         nextApproach=now+220;
-        wardrobe.warm(api,now);
         int ready=0, living=0;
         auto destination=pos(player);
         const int room=api.call<int>(n::INTERIOR::GET_INTERIOR_FROM_ENTITY,player);
@@ -375,7 +394,7 @@ struct Crew {
             updateMarker(a,now);
             if(!alive(a.ped))continue;
             ++living;
-            appearanceAndEquipment(i,now);
+            equip(i,now);
             const auto p=pos(a.ped);
             if(a.viaEntrance && room==0)a.viaEntrance=false;
             if(a.viaEntrance){

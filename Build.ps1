@@ -4,19 +4,31 @@ $framework = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('Fun-build-' + [guid]::NewGuid())
 $meta = "$temp.cs"
 $resources = "$temp.resources"
+$header = [IO.File]::ReadAllText((Join-Path $root 'mod/fun/Version.hpp'))
+$match = [regex]::Match($header, 'FunVersion\[\]\s*=\s*"(\d+\.\d+\.\d+)"')
+if (!$match.Success) { throw 'Missing Fun release version.' }
+$version = $match.Groups[1].Value
 try {
     $writer = [Resources.ResourceWriter]::new($resources)
     try { $writer.AddResource('fonts/gidole-regular.ttf', [IO.File]::OpenRead((Join-Path $root 'fonts\Gidole-Regular.ttf')), $true) }
     finally { $writer.Dispose() }
-    [IO.File]::WriteAllText($meta, 'using System.Reflection; [assembly:AssemblyTitle("Fun 1.5.1")] [assembly:AssemblyProduct("Fun")] [assembly:AssemblyVersion("1.5.1.0")] [assembly:AssemblyFileVersion("1.5.1.0")] internal static class FunBuild { internal const string Version="1.5.1"; }')
+    [IO.File]::WriteAllText($meta, @"
+using System.Reflection;
+[assembly:AssemblyTitle("Fun $version")]
+[assembly:AssemblyProduct("Fun")]
+[assembly:AssemblyVersion("$version.0")]
+[assembly:AssemblyFileVersion("$version.0")]
+[assembly:AssemblyInformationalVersion("$version")]
+internal static class FunBuild { internal const string Version="$version"; }
+"@)
     $argsLauncher = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
         '/reference:Microsoft.CSharp.dll','/reference:System.Xaml.dll',
         "/reference:$framework\WPF\WindowsBase.dll","/reference:$framework\WPF\PresentationCore.dll","/reference:$framework\WPF\PresentationFramework.dll",
         "/win32manifest:$root\Launcher.manifest","/win32icon:$root\Fun.ico",
         "/resource:$root\Fun.ico,Fun.Icon","/resource:$root\Coast.jpg,Fun.Coast",
         "/resource:$root\LaunchWindow.xaml,Fun.Window","/resource:$root\fonts\OFL.txt,Fun.FontLicense",
-        "/resource:$root\launcher.ps1,Launcher.ps1","/resource:$resources,Fun 1.5.1.g.resources",
-        "/out:$root\Fun 1.5.1.exe",$meta,"$root\Launcher.cs","$root\LaunchWindow.cs",
+        "/resource:$root\launcher.ps1,Launcher.ps1","/resource:$resources,Fun $version.g.resources",
+        "/out:$root\Fun $version.exe",$meta,"$root\Launcher.cs","$root\LaunchWindow.cs",
         "$root\LaunchPreferences.cs","$root\TrialMenu.cs","$root\ShaderHeap.cs","$root\RuntimeLocation.cs")
     & "$framework\csc.exe" @argsLauncher
     if ($LASTEXITCODE) { throw 'Launcher build failed.' }

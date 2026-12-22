@@ -1,5 +1,6 @@
 #pragma once
 #include "PatrolWorld.hpp"
+#include "CrewWardrobe.hpp"
 
 namespace story {
 // Stage a single item in a private ped inventory. The title then creates its

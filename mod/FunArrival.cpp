@@ -38,7 +38,7 @@ const Destination* destination{};
 Stage stage = Stage::Waiting;
 vise::NativeHandle player{};
 Vec3 landing{};
-ULONGLONG deadline{}, nextCheck{}, readySince{}, phaseStart{};
+ULONGLONG nextCheck{}, readySince{}, phaseStart{};
 int candidate = -1, confirmations{};
 bool ownScene{}, ownFocus{}, registered{};
 
@@ -101,8 +101,6 @@ void VISE_CALL tick(void*, double) {
     if (stage == Stage::Done) return;
     if (now < nextCheck) return;
     nextCheck = now + (stage == Stage::Waiting ? 200 : 80);
-    if (now >= deadline) return finish("startup window expired");
-
     const Entity actor(inv, inv.call<vise::NativeHandle>(n::PLAYER::PLAYER_PED_ID));
     const auto seat = actor.valid() ? inv.call<vise::NativeHandle>(
         n::PED::GET_VEHICLE_PED_IS_USING, actor.handle(), false) : vise::NativeHandle{};
@@ -166,7 +164,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info) {
     inv.bind(host);
     destination = relocate ? &places[choice[0] - L'1'] : nullptr;
     stage = relocate ? Stage::Waiting : Stage::Done;
-    deadline = GetTickCount64() + 10 * 60 * 1000;
+    // The title screen and the story load have no player-controlled time
+    // budget. Streaming and verification keep their own bounded deadlines.
+    readySince = nextCheck = phaseStart = 0;
+    player = {}; candidate = -1; confirmations = 0;
     status = host.register_tick(tick, nullptr, &token);
     registered = status == VISE_OK;
     if (registered) {

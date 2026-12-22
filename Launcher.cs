@@ -10,7 +10,8 @@ using System.Threading;
 
 internal static class Launcher
 {
-    internal static readonly string VodkaFolder = RuntimeLocation.Resolve();
+    internal static string VodkaFolder = RuntimeLocation.Resolve();
+    internal static string AppFolder { get { return RuntimeLocation.AppFolder(VodkaFolder); } }
     private const long RequiredBytes = 21L * 1024 * 1024 * 1024;
     private static readonly string Reporter = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DriveReport.exe");
     private static string[] DrivingProfile;
@@ -22,7 +23,7 @@ internal static class Launcher
         if ("DXM34RAWS".IndexOf(choice) < 0) throw new ArgumentException("Nieznany profil");
         bool xe = choice == 'X', mfg = choice == 'M' || choice == '3' || choice == '4';
         string mult = choice == '3' || choice == '4' ? choice.ToString() : "2";
-        string root = Path.Combine(VodkaFolder,"app");
+        string root = AppFolder;
         string generator = xe ? "xess" : (mfg ? "dlss" : "fsr");
         return new[] {
             "GTAVIPROFILE=" + choice,
@@ -116,24 +117,53 @@ internal static class Launcher
 
     private static bool EnsureSetup()
     {
-        string appRoot = Path.Combine(VodkaFolder, "app");
+        string appRoot = AppFolder;
         bool runtime = File.Exists(Path.Combine(appRoot, "vodka.exe")) &&
                        File.Exists(Path.Combine(VodkaFolder, "Start VODKA.cmd"));
+        if (runtime && !RuntimeLocation.IsSupportedRunner(Path.Combine(appRoot,"vodka.exe"))) {
+            var fallback = System.Windows.MessageBox.Show(
+                "The configured runtime is a different VODKA build. Install 0.7.5 separately using your existing game?",
+                "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo);
+            return fallback == System.Windows.MessageBoxResult.Yes && InstallSeparate(null);
+        }
         bool native = runtime && HasStoryMod(appRoot);
-        bool graphics = runtime && File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready"));
+        bool connected = File.Exists(Path.Combine(VodkaFolder, "app-root.txt"));
+        bool graphics = runtime && (connected || File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready")));
         if (native && graphics) return true;
         var answer = System.Windows.MessageBox.Show(
             runtime ? "Install Fun Story Mode and its dependencies in the configured VODKA runtime? Setup can upgrade a previous Fun preview."
-                    : "Install Fun Story Mode, VODKA, VISE and graphics components? Choose your installed game executable in the next window.",
+                    : "Set up Fun? Select vodka.exe to use your installed VODKA, or game_scarlett_master.exe to install a separate runtime.",
             "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (answer != System.Windows.MessageBoxResult.Yes) return false;
-        if (!runtime) RunSetupScript("Setup-Runtime.ps1", "-InstallRoot", VodkaFolder);
+        if (!runtime) {
+            var choose = new Microsoft.Win32.OpenFileDialog {
+                Title = "Choose your installed VODKA or game",
+                Filter = "VODKA or game executable|vodka.exe;game_scarlett_master.exe"
+            };
+            if (choose.ShowDialog() != true) return false;
+            if (String.Equals(Path.GetFileName(choose.FileName), "vodka.exe", StringComparison.OrdinalIgnoreCase)) {
+                if (RuntimeLocation.IsSupportedRunner(choose.FileName)) {
+                    if (!RunSetupScript("Connect-Vodka.ps1", "-VodkaExe", choose.FileName)) return false;
+                    VodkaFolder = RuntimeLocation.Resolve();
+                } else {
+                    var fallback = System.Windows.MessageBox.Show(
+                        "This VODKA executable differs from the tested 0.7.5 release. Install 0.7.5 separately and select your existing game?",
+                        "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo);
+                    if (fallback != System.Windows.MessageBoxResult.Yes) return false;
+                    if (!InstallSeparate(null)) return false;
+                }
+            } else if (!InstallSeparate(choose.FileName)) return false;
+        }
         else
         {
-            if (!native) RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot);
+            if (!native) {
+                if (connected) RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot, "-KeepStarter");
+                else RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot);
+            }
             if (!graphics) RunSetupScript("Install-Graphics.ps1", "-AppRoot", appRoot);
         }
-        if (!HasStoryMod(appRoot) || !File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready")))
+        if (!HasStoryMod(AppFolder) || (!File.Exists(Path.Combine(VodkaFolder, "app-root.txt")) &&
+            !File.Exists(Path.Combine(AppFolder, "fun-graphics-0.7.5.ready"))))
             throw new InvalidDataException("Setup finished with missing components. Extract the complete release and run Fun again.");
         return true;
     }
@@ -159,7 +189,24 @@ internal static class Launcher
         return true;
     }
 
-    private static void RunSetupScript(string name, string option, string target)
+    private static bool InstallSeparate(string game)
+    {
+        string destination = VodkaFolder;
+        if (Directory.Exists(destination)) {
+            string basePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Fun\VODKA-0.7.5");
+            destination=basePath;
+            for(int i=2; Directory.Exists(destination); ++i) destination=basePath+"-"+i;
+        }
+        bool installed = game == null ? RunSetupScript("Setup-Runtime.ps1","-InstallRoot",destination)
+                                      : RunSetupScript("Setup-Runtime.ps1","-InstallRoot",destination,"-GameExe",game);
+        if (!installed) return false;
+        VodkaFolder=destination;
+        if (!HasStoryMod(AppFolder) || !File.Exists(Path.Combine(AppFolder,"fun-graphics-0.7.5.ready")))
+            throw new InvalidDataException("Setup did not finish installing the runtime and story plugins.");
+        return true;
+    }
+
+    private static bool RunSetupScript(string name, params string[] arguments)
     {
         string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name);
         if (!File.Exists(script)) throw new FileNotFoundException("Extract the complete Fun release first.", script);
@@ -167,7 +214,7 @@ internal static class Launcher
         {
             FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
             Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" " +
-                        option + " \"" + target + "\"",
+                        String.Join(" ", Array.ConvertAll(arguments, argument => "\"" + argument + "\"")),
             UseShellExecute = true,
             WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
         };
@@ -175,7 +222,9 @@ internal static class Launcher
         {
             if (process == null) throw new InvalidOperationException("Could not start setup.");
             process.WaitForExit();
+            if (process.ExitCode == 2) return false;
             if (process.ExitCode != 0) throw new InvalidOperationException("Setup did not finish. Check the setup output and try again.");
+            return true;
         }
     }
 
@@ -202,11 +251,11 @@ internal static class Launcher
             return 0;
         }
         if (choice == '\0') return 0;
-        if(TrialMenu.Action!=null && !File.Exists(Path.Combine(VodkaFolder,@"app\plugins\RouteTrial.asi")))
+        if(TrialMenu.Action!=null && !File.Exists(Path.Combine(AppFolder,@"plugins\RouteTrial.asi")))
             throw new FileNotFoundException("RouteTrial.asi is required for the route benchmark.");
         DrivingProfile = LaunchProfile(choice, options.Destination);
         if (TrialMenu.Action == null && options.Destination != 0 &&
-            !File.Exists(Path.Combine(VodkaFolder, @"app\plugins\FunArrival.asi")))
+            !File.Exists(Path.Combine(AppFolder, @"plugins\FunArrival.asi")))
             throw new FileNotFoundException("FunArrival.asi is missing. Choose Continue from save or restore the location plugin.");
         Console.WriteLine("  " + DrivingProfile[0] + "   " + DrivingProfile[1] + "   " +
             Array.Find(DrivingProfile, s => s.StartsWith("LARP_FRAME_GENERATOR=")) + "   " +
@@ -252,7 +301,7 @@ internal static class Launcher
 
     private static int WaitForGameProcess(int session, DateTime requestedAt)
     {
-        string expected = Path.Combine(VodkaFolder, @"app\vodka.exe");
+        string expected = Path.Combine(AppFolder, "vodka.exe");
         var timer = Stopwatch.StartNew();
         while (timer.Elapsed < TimeSpan.FromSeconds(TrialMenu.Action==null?15:45))
         {

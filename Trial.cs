@@ -11,7 +11,7 @@ using System.Threading;
 using System.Globalization;
 
 internal sealed partial class DriveReport {
-    static readonly string App=Path.Combine(RuntimeLocation.Resolve(), "app");
+    static readonly string App=RuntimeLocation.AppFolder(RuntimeLocation.Resolve());
     static readonly string Original=Path.Combine(App,"data");
     static readonly string Scratch=Path.Combine(App,"trial-tmp");
     const string Title="7952987A";
@@ -162,7 +162,7 @@ internal sealed partial class DriveReport {
                 try {
                     string data=Prepare(token,digest);
                     WriteAtomic(Path.Combine(dir,"wejscie.txt"),digest+"\r\n"+profile);
-                    string cmd=Path.GetFullPath(Path.Combine(App,@"..\Start VODKA.cmd"));
+                    string cmd=Path.Combine(RuntimeLocation.Resolve(),"Start VODKA.cmd");
                     var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /s /c \"\""+cmd+"\" bench\""){
                         UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(cmd)};
                     psi.EnvironmentVariables["GTAVI_TRIAL_DIR"]=dir;

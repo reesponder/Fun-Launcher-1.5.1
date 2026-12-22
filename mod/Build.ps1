@@ -36,7 +36,7 @@ $funSdk = Join-Path $PSScriptRoot 'vendor\VISE09\VISE-Offline-Luau-0.1.0-windows
 $wardrobeObject=Join-Path $out 'vise-wardrobe.o'
 & $clang --target=x86_64-w64-windows-gnu -std=c++20 -fms-extensions -O2 -ffunction-sections -fdata-sections "-I$funSdk" (Join-Path $PSScriptRoot 'vendor/VISE09/vise-menu/scarlett_runtime.cpp') -c -o $wardrobeObject
 if ($LASTEXITCODE) { throw 'Failed to build VISE wardrobe support.' }
-& $clang --target=x86_64-w64-windows-gnu -std=c++20 -fms-extensions -O2 -Wall -Wextra -Werror -s -static -shared -ffunction-sections -fdata-sections '-Wl,--gc-sections' "-I$funSdk" (Join-Path $PSScriptRoot 'fun/Fun.cpp') (Join-Path $PSScriptRoot 'fun/BagAppearance.cpp') $wardrobeObject -luser32 -lgdi32 -o (Join-Path $out 'Fun.asi')
+& $clang --target=x86_64-w64-windows-gnu -std=c++20 -fms-extensions -O2 -Wall -Wextra -Werror -s -static -shared -ffunction-sections -fdata-sections '-Wl,--gc-sections' "-I$funSdk" (Join-Path $PSScriptRoot 'fun/Fun.cpp') (Join-Path $PSScriptRoot 'fun/BagAppearance.cpp') $wardrobeObject -luser32 -lgdi32 -lwinmm -o (Join-Path $out 'Fun.asi')
 if ($LASTEXITCODE) { throw 'Failed to build Fun.asi with the VISE 0.9 SDK.' }
 
 if ($NativeOnly) { return }

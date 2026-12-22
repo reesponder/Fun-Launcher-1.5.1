@@ -87,7 +87,7 @@ class BagClothes {
         (void)api.try_call<int>(n::INVENTORY::_INVENTORY_EQUIP_ITEM_WITH_GUID,Jason,key.words,value,0u);
     }
     BagLook look;
-    bool appearanceApplied{};
+    bool appearanceApplied{},removing{};
     Guid target{};
     uint32_t targetHash{};
     Handle wearer{};
@@ -106,17 +106,21 @@ public:
     bool busy()const{return targetHash!=0;}
     void cancel(){look.forget();targetHash=0;wearer={};appearanceApplied=false;}
     void finish(Inv& api){look.release(api);cancel();}
-    const char* wear(Inv& api,Handle ped,uint32_t hash,Clock now){
+    bool snapshot(Inv& api,Handle h,std::vector<uint32_t>& items)const{return look.snapshot(api,h,items);}
+    const char* toggle(Inv& api,Handle ped,uint32_t hash,Clock now){
         if(busy())return "Another change is in progress.";
         if(!owned(api,hash))return "This item is no longer in Jason's wardrobe.";
         GarmentRecord selected;
         if(!find(api,hash,selected))return "The wardrobe could not locate this garment.";
-        if(!look.start(api,ped,hash))return "The game could not load this garment.";
+        std::vector<uint32_t> live;
+        removing=look.snapshot(api,ped,live)?std::find(live.begin(),live.end(),hash)!=live.end():selected.worn();
+        if(!look.start(api,ped,hash,removing))
+            return removing?"The game could not remove this garment.":"The game could not load this garment.";
         target=guid(selected);
         // Keep the old clothing equipped until the game accepts and confirms the replacement.
         appearanceApplied=false;
         targetHash=hash;wearer=ped;expires=now+7500;
-        return "Changing clothes...";
+        return removing?"Taking off garment...":"Changing clothes...";
     }
     const char* poll(Inv& api,Handle ped,bool allowPresetChange,Clock now){
         if(!busy())return nullptr;
@@ -126,10 +130,10 @@ public:
                 if(now<expires)return nullptr;
                 finish(api);return "The garment did not finish loading.";
             }
-            appearanceApplied=true;setWorn(api,target,true);expires=now+3500;
+            appearanceApplied=true;setWorn(api,target,!removing);expires=now+3500;
         }
         GarmentRecord selected;
-        if(!record(api,target,selected)||selected.id()!=targetHash||!selected.worn()){
+        if(!record(api,target,selected)||selected.id()!=targetHash||selected.worn()==removing){
             if(now<expires)return nullptr;
             finish(api);return "The game did not confirm the change.";
         }
@@ -137,7 +141,7 @@ public:
         // this item's parent and keep body, other categories and story mission overrides.
         auto parent=guid(selected,0x14);
         GarmentRecord closet;
-        if(record(api,parent,closet)&&closet.id()==0x350BCC77u){
+        if(!removing&&record(api,parent,closet)&&closet.id()==0x350BCC77u){
             for(unsigned i=0;i<std::min(8192u,closet.word(0x38));++i){
                 GarmentRecord old;
                 if(child(api,closet,i,old)&&old.worn()&&conflicts(old,selected))setWorn(api,guid(old),false);
@@ -150,8 +154,8 @@ public:
             if(api.call<uint32_t>(0xC876053467457493ULL,ped))
                 (void)api.try_call<bool>(0x047A20AA90AD25A6ULL,ped,0u);
         }
-        finish(api);return "Garment equipped.";
+        const auto message=removing?"Garment returned to bag.":"Garment equipped.";
+        finish(api);return message;
     }
 };
 }
-

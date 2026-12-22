@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$AppRoot, [string]$ViseArchivePath)
+param([Parameter(Mandatory=$true)][string]$AppRoot, [string]$ViseArchivePath, [switch]$KeepStarter)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = (Resolve-Path -LiteralPath $AppRoot).ProviderPath
@@ -43,18 +43,20 @@ try {
     if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'DoorBreach.exe')).Hash -ne $manifest.'DoorBreach.exe') { throw 'Damaged DoorBreach controller.' }
     # Managed runtimes from the preview used a wrapper that discarded the benchmark argument.
     $parent = Split-Path -Parent $root
-    if ([IO.File]::Exists((Join-Path $parent 'game-path.txt'))) {
+    if (!$KeepStarter -and [IO.File]::Exists((Join-Path $parent 'game-path.txt'))) {
         $plan['../Start VODKA.cmd'] = Join-Path $PSScriptRoot 'Start-Game.cmd'
         $plan['../Start-Runtime.ps1'] = Join-Path $PSScriptRoot 'Start-Runtime.ps1'
     }
     $previous = @{
+        'plugins/Fun.asi'=@('8C83185098BFC187D4E26AA3934B935F6EE87E7D8311C8BA249753779DB581AD','6D1CA108171FE8F7DE8A593170286C62EE82B77EA402913D55DE23010E45DF37','E003E57ED1F6F5A334167F96B641CFA5E01C58B1DDBBBE06EB3C11DEF8873C0D')
+        'plugins/FunArrival.asi'='50D7AFF712C863DDB7C253EA9B1CC0C2B519AC600092BA7F168A1C1968FD01DA'
         'xinput1_4.dll'='5D413B7A489C162140555534951ED3C1959BF840BB6C35DE3AE3737ADD4AB6FC'
         'vise_core.dll'='04D12E4D1D73B2AC91419835F56573BC11949B76BFFAB71738745C8AB8AACC3C'
         'vise.ini'='D34FC16617716667AD6A98CE9858E7E39A249B39BCDD1394EAB8EA4542873960'
         'profiles/1.0.2.1.json'='4716AFF968E8541F5920D983673C901961A6A1DB96353110E928FF70D6BDFA22'
         'profiles/natives.1.0.2.1.json'='2AE5631F14F1C71BA3309EC6371226841128AF288C10C6068C3819B2E24E15FD'
         '../Start VODKA.cmd'='F7A259E0B92E420F8671A2264EE05992B8C3F8017E8F9654C4EE87E0DC690543'
-        '../Start-Runtime.ps1'='205FA4CDACE4913EBBAA809FDDD8D1538D391E97F1071291DD8368D586CD7E80'
+        '../Start-Runtime.ps1'=@('205FA4CDACE4913EBBAA809FDDD8D1538D391E97F1071291DD8368D586CD7E80','4EC98289BF3F85617B1B8DBF6A29574429F18A91D7C68416016426CFD21D957F')
     }
     $todo = @()
     foreach ($name in $plan.Keys) {
@@ -62,7 +64,7 @@ try {
         if ([IO.File]::Exists($dest)) {
             $current = (Get-FileHash -LiteralPath $dest).Hash
             if ($current -eq (Get-FileHash -LiteralPath $plan[$name]).Hash) { continue }
-            if ($current -ne $previous[$name]) { throw "A custom file occupies $dest. Choose a separate runtime for this installation." }
+            if ($current -notin @($previous[$name])) { throw "A custom file occupies $dest. Choose a separate runtime for this installation." }
         }
         $todo += @{ Source=$plan[$name]; Destination=$dest }
     }
@@ -85,7 +87,7 @@ try {
         } else { [IO.File]::Move($incoming,$dest) }
         $journal.Push(@{Destination=$dest; Old=$old})
     }
-    Write-Host "Fun Story Mode 1.5.1 installed in $root"
+    Write-Host "Fun Story Mode installed in $root"
 } catch {
     while ($journal.Count) {
         $entry = $journal.Pop()

@@ -8,6 +8,8 @@
 #include "WardrobeBag.hpp"
 #include "CopMode.hpp"
 #include "EquipmentDrops.hpp"
+#include "FunNavigation.hpp"
+#include "Version.hpp"
 
 namespace {
 using namespace story;
@@ -20,6 +22,8 @@ WardrobeBag bag;
 FunHud wardrobeHud;
 CopMode duty;
 EquipmentDrops drops;
+SyringeKit syringes;
+FunNavigation navigation;
 bool fieldPage{};
 bool waitingForRespawn{};
 Handle lastLivePed{},returningPed{};
@@ -110,6 +114,7 @@ void connect(){
 }
 Snapshot state(Clock now){
     Snapshot s;
+    s.syringes=syringes.count();s.syringeDrawn=syringes.drawn();
     s.cancellable=crew.phase==Crew::Phase::Dispatch||crew.phase==Crew::Phase::Scene;
     s.phone=phoneEnabled;s.contact=contact!=0;s.knife=crew.selected==Crew::Knife;
     s.feedback=now<messageUntil?feedback:"";
@@ -126,6 +131,7 @@ void pollReply(){
     int status=bus[6];message(status>=1&&status<=5?replies[status]:"Controller unavailable.");
 }
 void closePage(){
+    navigation.leave(crew.api);
     if(page&&ui.page_close)ui.page_close(ui.ctx,page);
     page=0;active=false;bag.close();duty.stop.menuOpen=false;
     if(!fieldPage){host.return_to_pause_entry(entry);host.set_pause_page_active(entry,false);}
@@ -142,6 +148,8 @@ bool worldAvailable(Clock now){
         host.log(VISE_LOG_INFO,live?"Fun: player replaced, suspending world actions":"Fun: player lost or dead, suspending world actions");
         crew.finishHitLog("player transition");
         duty.interrupted(inv);
+        navigation.leave(inv);
+        syringes.suspend(inv);
         musicRunning=false;
         if(bus)InterlockedExchange(bus+11,0);
         openRequested=false;
@@ -205,6 +213,8 @@ void apply(Action cmd,Clock now){
         static constexpr uint32_t items[]={0xED6E6008u,0xF59F9D17u,0x241C85A2u,0x2F824957u};
         drops.queue(crew.api,ui,crew.current(),items[int(cmd)-int(Action::Machete)],elapsedGameplay,crew.save());message("Placement requested.");return;
     }
+    if(cmd==Action::DropSyringe){message(syringes.drop(now));return;}
+    if(cmd==Action::EquipSyringe){message(syringes.toggle(crew.api,crew.current(),now));return;}
     if(cmd==Action::OpenBag){bag.open(false);return;}
     if(cmd==Action::Close){closePage();return;}
     if(cmd==Action::CancelCrew){
@@ -267,7 +277,17 @@ void doMenu(Clock now){
             host.set_pause_page_active(entry,true);}
     }
     if(!active)return;
-    auto s=state(now);auto p=menu.tab==Tab::Bag?bag.render(now):menu.render(s);
+    auto s=state(now);
+    if(!fieldPage&&menu.tiles()&&wardrobeHud.navigation(crew.api,ui,now,host,menu,s)){
+        if(page){ui.page_close(ui.ctx,page);page=0;}
+        navigation.enter(crew.api);
+        const auto input=navigation.read(crew.api,now,focused());
+        if(input!=Input::None)apply(menu.input(input,s),now);
+        if(!active||!menu.tiles())navigation.leave(crew.api);
+        return;
+    }
+    navigation.leave(crew.api);
+    auto p=menu.tab==Tab::Bag?bag.render(now):menu.render(s);
     const char* buttons[]={p.primary,"Back","Previous","Next"};
     if(!page){
         if(ui.page_show(ui.ctx,p.heading,p.body,buttons,4,36,2,&page)!=VISE_OK||!page){
@@ -305,18 +325,33 @@ void VISE_CALL tick(void*,double){
     if(!active&&!waitingForRespawn)duty.renderClock(crew.api,patrolClock,now);
     const bool fg=focused();
     const bool eligible=fg&&!active&&!waitingForRespawn;
+    if(ui.available){
+        syringes.frame(crew.api,ui,now,lastLivePed,!active&&!waitingForRespawn,eligible&&!bag.panel().open);
+        if(active&&!fieldPage&&menu.tiles()&&navigation.open()){
+            if(fg)navigation.capture(crew.api);
+            wardrobeHud.navigation(crew.api,ui,now,host,menu,state(now));
+        }
+    }
     const bool j=key(funkeys::bag)&&eligible;
     const bool extra=key(funkeys::trunk)&&eligible&&bag.panel().open;
-    const bool side=key(funkeys::pocket)&&eligible&&bag.panel().open;
-    int number=-1;
-    for(int i=0;i<10;++i)if(key('0'+i)&&eligible&&bag.panel().open)number=i;
+    Input nav=Input::None;
+    if(!active){
+        const bool up=key(VK_UP),down=key(VK_DOWN),enter=key(VK_RETURN);
+        if(eligible&&bag.panel().open){
+            // The phone shortcut shares Up on keyboard. Mask just the phone action
+            // while browsing, before throttling world updates. WASD and look remain live.
+            crew.api.invoke_void(n::PAD::DISABLE_CONTROL_ACTION,0,vise::game::joaat32("INPUT_PHONE"),true);
+            if(up!=down)nav=up?Input::Prev:Input::Next;
+            else if(enter)nav=Input::Select;
+        }
+    }
     if(eligible&&ui.available){
         const auto police=duty.hint();
-        wardrobeHud.draw(crew.api,ui,now,host,bag.panel(),police?funkeys::Hint{}:bag.hint(),crew.prompt,police,duty.on());
+        wardrobeHud.draw(crew.api,ui,now,host,bag.panel(),police?funkeys::Hint{}:bag.hint(),crew.prompt,police,duty.on(),syringes.hint(),syringes.reticle());
     }
-    if(now<throttle&&!j&&number<0&&!extra&&!side)return;
+    if(now<throttle&&!j&&nav==Input::None&&!extra)return;
     throttle=now+(active||!crew.idle()||duty.busy()?25:80);
-    if(!ui.available && now>=snooze){snooze=now+1200;if(loadUi()){crew.setup(host,&ui);bag.setup(host);duty.setup(host,&ui);drops.setup(host);}}
+    if(!ui.available && now>=snooze){snooze=now+1200;if(loadUi()){crew.setup(host,&ui);bag.setup(host,ui);duty.setup(host,&ui);drops.setup(host);syringes.setup(host,crew.api,ui);bag.useEquipment(syringes);}}
     if(!ui.available||!ui.page_show)return;
     if(now>=nextSetup){
         connect();
@@ -331,7 +366,7 @@ void VISE_CALL tick(void*,double){
     if(!worldAvailable(now)){patrolWasCounting=false;return;}
     const bool patrolKey=j&&!bag.panel().open&&duty.on()&&
         (duty.hint()||crew.api.call<bool>(n::PED::IS_PED_IN_ANY_VEHICLE,crew.current(),false));
-    bag.tick(ui,crew.api,now,active,key('B'),fg,duty.busy()&&!duty.on(),j&&!patrolKey,number,extra,side);
+    bag.tick(ui,crew.api,now,active,key('B'),fg,duty.busy()&&!duty.on(),j&&!patrolKey,nav,extra);
     pollReply();doMenu(now);
     const auto gameTime=crew.api.call<uint32_t>(n::MISC::GET_GAME_TIMER);
     if(prevGameTime && !active)elapsedGameplay+=std::min<uint32_t>(gameTime-prevGameTime,250);
@@ -363,14 +398,17 @@ void VISE_CALL tick(void*,double){
 }
 }
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* api,vise_plugin_info_v1* info){
-    auto status=vise::fill_info(info,"Fun","1.5.1","Story Toolkit");
+    auto status=vise::fill_info(info,"Fun",story::FunVersion,"Story Toolkit");
     if(status!=VISE_OK)return status;
     wchar_t trial[2]{};
     if(GetEnvironmentVariableW(L"GTAVI_TRIAL_DIR",trial,2))return VISE_OK;
     host=vise::Host(api);
     if(host.check()!=VISE_OK)return VISE_ERR_NOT_SUPPORTED;
     status=host.register_tick(tick,nullptr,&ticker);
-    if(status==VISE_OK)host.log(VISE_LOG_INFO,"Fun 1.5.1: story plugin ready");
+    if(status==VISE_OK){
+        const auto message=std::string("Fun ")+story::FunVersion+": story plugin ready";
+        host.log(VISE_LOG_INFO,message.c_str());
+    }
     return status;
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* api){
@@ -381,6 +419,8 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* api){
     if(handoffThread){WaitForSingleObject(handoffThread,INFINITE);CloseHandle(handoffThread);}
     if(contact&&ui.phone_contact_callable_remove)ui.phone_contact_callable_remove(ui.ctx,contact);
     if(page&&ui.page_close)ui.page_close(ui.ctx,page);
+    navigation.leave(crew.api);
+    if(ui.available)syringes.shutdown(crew.api);
     duty.shutdown(crew.api,!waitingForRespawn);
     if(ui.available)wardrobeHud.release(ui);
     if(ui.available&&!waitingForRespawn)drops.cancel(crew.api,ui);

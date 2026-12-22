@@ -77,7 +77,7 @@ internal sealed class LaunchWindow
         }
         foreach (int delay in LaunchPreferences.Delays)
             UI<ComboBox>("Delay").Items.Add(new ComboBoxItem { Tag=delay, Content=delay+" seconds" });
-        bool arrivalInstalled = File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\FunArrival.asi"));
+        bool arrivalInstalled = File.Exists(Path.Combine(Launcher.AppFolder, @"plugins\FunArrival.asi"));
         foreach (string field in new[]{"PlayLocation","SettingsLocation"}) {
             var picker=UI<ComboBox>(field);
             picker.ItemsSource=arrivalInstalled ? LaunchPreferences.Places : new[]{LaunchPreferences.Places[0]};
@@ -88,7 +88,7 @@ internal sealed class LaunchWindow
                 UpdateSettings();
             };
         }
-        bool routeInstalled = File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\RouteTrial.asi"));
+        bool routeInstalled = File.Exists(Path.Combine(Launcher.AppFolder, @"plugins\RouteTrial.asi"));
         UI<Button>("RouteStart").IsEnabled=routeInstalled;
         UI<Button>("RouteProfile").IsEnabled=routeInstalled;
         if (!routeInstalled) UI<TextBlock>("RouteSummary").Text="Run setup to restore the route benchmark plugin.";
@@ -311,7 +311,7 @@ internal sealed class LaunchWindow
     private void RouteLabels() {
         UI<TextBlock>("RouteSummary").Text=series==null?"Record a reference run with FSR 2× to start a three-hour series on a separate route save.":
             "This series ends at "+TrialMenu.Started.AddHours(3).ToLocalTime().ToString("HH:mm")+". Next profile: "+Title(next)+".";
-        if (!File.Exists(Path.Combine(Launcher.VodkaFolder, @"app\plugins\RouteTrial.asi")))
+        if (!File.Exists(Path.Combine(Launcher.AppFolder, @"plugins\RouteTrial.asi")))
             UI<TextBlock>("RouteSummary").Text="Run setup to restore the route benchmark plugin.";
         UI<TextBlock>("RouteSummary").ToolTip=string.IsNullOrEmpty(routePlan)?null:routePlan;
         UI<Button>("RouteProfile").Content="Route profile: "+Title(routeChoice);

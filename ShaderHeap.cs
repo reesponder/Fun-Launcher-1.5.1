@@ -93,7 +93,7 @@ internal static class ShaderHeap
         return before.HasValue?"512 MiB default changed to 1024 MiB. Verified.":"1024 MiB profile created and verified.";
     }
     internal static string Ensure(string folder) {
-        string exe=Path.Combine(folder,@"app\vodka.exe");
+        string exe=Path.Combine(RuntimeLocation.AppFolder(folder),"vodka.exe");
         return Verify(()=>Read(exe),()=>Apply(exe));
     }
 }

@@ -16,7 +16,7 @@ if (!$GameExe) {
     try {
         $dialog.Title = 'Select your existing game executable'
         $dialog.Filter = 'Game executable (game_scarlett_master.exe)|game_scarlett_master.exe'
-        if ($dialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { exit 1 }
+        if ($dialog.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { exit 2 }
         $GameExe = $dialog.FileName
     } finally { $dialog.Dispose() }
 }
@@ -53,7 +53,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $config 'runtime-root.txt'), $InstallRoot)
     }
     Write-Host "VODKA installed and configured: $InstallRoot"
-    Write-Host 'Open Fun 1.5.1.exe to launch.'
+    Write-Host 'Open Fun to launch.'
     if ($SkipGraphics) { Write-Host 'Graphics setup was skipped and is required before launch.' }
 } finally {
     if ((Split-Path -Parent ([IO.Path]::GetFullPath($stage))) -eq [IO.Path]::GetFullPath($parent) -and

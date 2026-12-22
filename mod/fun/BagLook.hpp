@@ -30,15 +30,31 @@ public:
         collection=None;directlyApplied=false;
     }
     void forget(){collection=None;directlyApplied=false;}
-    bool start(Inv& api,Handle ped,uint32_t hash){
+    bool snapshot(Inv& api,Handle ped,std::vector<uint32_t>& items)const{
+        items.clear();
+        if(!itemAt)return false;
+        const auto c=api.try_call<uint32_t>(n::MISC::_REQUEST_OUTFIT_COLLECTION).value_or(None);
+        if(!valid(c))return false;
+        if(api.call<bool>(n::MISC::_COPY_PED_OUTFIT_TO_COLLECTION,ped,c)){
+            for(int i=0;i<192;++i){
+                const auto pair=api.call<uint64_t>(itemAt,c,i);
+                if(!pair)break;
+                items.push_back(uint32_t(pair));
+            }
+        }
+        api.invoke_void(n::MISC::_RELEASE_OUTFIT_COLLECTION,c);
+        return !items.empty()&&items.size()<192;
+    }
+    bool start(Inv& api,Handle ped,uint32_t hash,bool remove){
         release(api);
-        if(applyBagAppearance(ped,hash)){
+        if(!remove&&applyBagAppearance(ped,hash)){
             directlyApplied=true;trace("applied by VISE wardrobe",hash,0);return true;
         }
         if(!load||!itemAt)return false;
         collection=api.try_call<uint32_t>(n::MISC::_REQUEST_OUTFIT_COLLECTION).value_or(None);
         if(!valid(collection))return false;
-        if(!copy(api,ped,collection)){trace("cannot copy",hash,0);release(api);return false;}
+        const bool copied=remove?api.call<bool>(n::MISC::_COPY_PED_OUTFIT_TO_COLLECTION,ped,collection):copy(api,ped,collection);
+        if(!copied){trace("cannot copy",hash,0);release(api);return false;}
         int count=0;bool already=false;
         for(;count<192;++count){
             auto pair=api.call<uint64_t>(itemAt,collection,count);
@@ -47,7 +63,10 @@ public:
         }
         // Never replace a complete outfit with an empty clone or only an accessory.
         if(count<2||count==192){trace("incomplete base",hash,count);release(api);return false;}
-        if(!already&&!api.call<bool>(n::MISC::_INSERT_OUTFIT_COLLECTION_ITEM,collection,uint64_t(hash))){
+        if(remove&&(!already||!api.call<bool>(n::MISC::_REMOVE_OUTFIT_COLLECTION_ITEM,collection,hash))){
+            trace("item not removable",hash,count);release(api);return false;
+        }
+        if(!remove&&!already&&!api.call<bool>(n::MISC::_INSERT_OUTFIT_COLLECTION_ITEM,collection,uint64_t(hash))){
             trace("item not accepted",hash,count);release(api);return false;
         }
         if(!api.call<bool>(load,collection)){trace("stream rejected",hash,count);release(api);return false;}
@@ -62,4 +81,3 @@ public:
     }
 };
 }
-

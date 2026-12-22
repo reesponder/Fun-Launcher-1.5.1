@@ -373,6 +373,7 @@ struct Fleet {
     vise_handle_t subscription{};
     Handle protagonist{};
     Vec3 custom{},base{},parking{};
+    std::optional<Vec3> storyStart;
     Clock next{},nextPulse{},nextScan{},since{},parkUntil{},resolveAt{};
     bool selected{},haveBase{},subscribed{},triedResolve{},enabled{};
 
@@ -492,6 +493,7 @@ struct Fleet {
             inv.call<uint32_t>(n::INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED,ped)!=0xC0000003u) {
             original.reset();
             protagonist={};
+            storyStart.reset();
             car.wasDriven=bike.wasDriven=false;
             since=0;
             haveBase=false;
@@ -503,6 +505,7 @@ struct Fleet {
         if(!finite(p))return;
         if(ped!=protagonist) {
             protagonist=ped;
+            storyStart.reset();
             since=0;
             nextPulse=nextScan=0;
             original.reset();
@@ -530,12 +533,20 @@ struct Fleet {
             original.restore();
             return;
         }
+        // Continue can start far from the driveway or the last parked car.
+        // Remember the first playable exterior once, never the moving player.
+        if(!selected && !storyStart && now-since>=1800 &&
+            inv.try_call<int>(n::INTERIOR::GET_INTERIOR_FROM_ENTITY,ped).value_or(-1)==0 &&
+            !inv.call<bool>(n::ENTITY::IS_ENTITY_IN_AIR,ped)) {
+            storyStart=p;
+        }
         if(!selected && !bike.live() && !bike.waiting) {
             if(within(p,house,48,13))base=house;
             else if(within(p,keys,48,13))base=keys;
         }
         const bool close=within(p,base,58,14);
         const bool byLast=!selected && car.savedSpot && within(p,car.saved,30,6);
+        const bool byStart=!selected && !riding.valid() && storyStart && within(p,*storyStart,45,9);
         const bool byBike=!selected && bike.savedSpot && within(p,bike.saved,30,6);
         if(now>=nextScan) {
             nextScan=now+(close ? 1850 : 3200);
@@ -553,13 +564,16 @@ struct Fleet {
         // A successful explicit destination is a one-session garage. Otherwise
         // follow an identified personal truck, or use one of the Keys anchors.
         const bool byTruck=now<parkUntil && within(p,parking,45,9);
-        bool tryCar=!car.live() && !car.waiting && now>=car.nextTry && (close || byTruck || byLast) &&
+        bool tryCar=!car.live() && !car.waiting && now>=car.nextTry && (close || byTruck || byLast || byStart) &&
             now-since>3500 && model(riding)!=ganado;
         bool tryBike=!bike.live() && !bike.waiting && now>=bike.nextTry && (close || byBike);
         if(tryCar || tryBike || car.waiting || bike.waiting)next=now+170;
         // A pending scripted car may take several seconds. Keep the second
         // parking space free even when the first vehicle is still invisible.
-        if(tryCar && !bike.waiting && car.place(byTruck?parking:(close?base:car.saved),p,now,create))return;
+        if(tryCar && !bike.waiting) {
+            const auto center=byTruck?parking:close?base:byLast?car.saved:*storyStart;
+            if(car.place(center,p,now,create))return;
+        }
         if(tryBike && (!car.waiting || car.fromFilter))
             bike.place(close?base:bike.saved,p,now,create,car.waiting?&car.expected:nullptr);
     }

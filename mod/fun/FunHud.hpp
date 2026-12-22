@@ -1,17 +1,18 @@
 #pragma once
 #include "Hints.hpp"
+#include "Version.hpp"
 #include <string_view>
 
 namespace story {
 // A non-modal script sprite surface. It never opens a page or registers a controller
 // action. Draw on every presentation tick, poll input separately from the world.
 struct BagPanel {
-    bool open{},gear{};
-    std::array<std::string,9> labels{};
-    unsigned size{},page{},total{};
-    int selected=-1;
-    std::string info;
-    funkeys::Hint extra{},pocket{};
+    bool open{};
+    std::array<std::string,6> labels{};
+    unsigned size{};
+    int selected=-1,position{},rows{};
+    std::string info,capacity,verb;
+    funkeys::Hint extra{};
 };
 class FunHud {
     using Font=vise_gameui_atlas_font;
@@ -124,52 +125,55 @@ class FunHud {
         keycap(api,h.key,right-32,y,25);
     }
     void list(Inv& api,const BagPanel& p,bool patrol){
-        constexpr float y=153,row=36;
-        float w=426.f;
-        for(unsigned i=0;i<p.size;++i)w=std::max(w,std::min(498.f,normal.width(p.labels[i],13.5f)+70.f));
-        if(!p.info.empty())w=std::max(w,std::min(498.f,normal.width(p.info,13)+34.f));
+        constexpr float y=153,row=34,w=498;
         const float x=patrol?screen-w-48:48;
-        const float line=y+51+std::max(1u,p.size)*row;
-        rect(api,x,y,w,line-y+49+(p.info.empty()?0:32),8,206);
-        text(api,bold,p.gear?"Side pocket":"Clothing bag",x+16,y+25,20,255);
-        auto count=std::to_string(p.total)+(p.gear?" of 3":" of 12");
-        text(api,normal,count,x+w-16-normal.width(count,14),y+25,14,205);
-        rect(api,x+15,y+48,w-30,1,240,92);
+        const float line=y+77+std::max(1u,p.size)*row;
+        const float feet=line+(p.info.empty()?0:28);
+        rect(api,x,y,w,feet+77-y,8,206);
+        text(api,bold,"Clothing bag",x+16,y+24,20,255);
+        const auto count=std::to_string(p.position)+" / "+std::to_string(p.rows);
+        text(api,normal,count,x+w-16-normal.width(count,14),y+24,14,205);
+        text(api,normal,p.capacity,x+16,y+52,14,215);
+        rect(api,x+15,y+72,w-30,1,240,92);
         for(unsigned i=0;i<p.size;++i){
-            auto cy=y+51+(i+.5f)*row;
-            if(int(i)==p.selected)rect(api,x+6,cy-row/2+1,w-12,row-2,255,42);
-            keycap(api,char('1'+i),x+16,cy,23);
-            auto size=std::clamp(15.f*(w-69)/std::max(1.f,normal.width(p.labels[i],15)),12.5f,15.f);
-            text(api,normal,p.labels[i],x+54,cy,size,250,w-68);
+            auto cy=y+77+(i+.5f)*row;
+            if(int(i)==p.selected){
+                rect(api,x+6,cy-row/2+1,w-12,row-2,255,42);
+                rect(api,x+6,cy-row/2+1,3,row-2,250,255);
+            }
+            text(api,normal,p.labels[i],x+19,cy,15,250,w-38);
         }
-        if(!p.size)text(api,normal,"No clothes packed",x+16,y+70,15,210);
-        auto cy=line;
-        if(!p.info.empty()){text(api,normal,p.info,x+16,line+14,13,215,w-32);cy+=32;}
-        rect(api,x+15,cy+3,w-30,1,240,92);
+        if(!p.size)text(api,normal,"Bag is empty",x+16,y+94,15,210);
+        if(!p.info.empty())text(api,normal,p.info,x+16,line+14,13,215,w-32);
+        rect(api,x+15,feet+3,w-30,1,240,92);
         float at=x+16;
-        auto button=[&](funkeys::Hint h){
-            if(!h)return;
-            keycap(api,h.key,at,cy+25,21);
-            text(api,normal,h.text,at+30,cy+25,13,245);
-            at+=normal.width(h.text,13)+47;
+        auto button=[&](std::string_view key,std::string_view label,float cy){
+            const auto width=std::max(22.f,bold.width(key,12)+12);
+            rect(api,at,cy-11,width,22,248,255);
+            text(api,bold,key,at+(width-bold.width(key,12))*.5f,cy,12,16);
+            at+=width+7;
+            text(api,normal,label,at,cy,13,245);
+            at+=normal.width(label,13)+19;
         };
-        button({funkeys::bag,"Close"});
-        if(p.total>9)button({'0',p.page?"First":"More"});
-        button(p.extra);button(p.pocket);
+        if(p.rows){
+            button("Up","",feet+23);button("Down","Browse",feet+23);
+            button("Enter",p.verb,feet+23);
+        }else text(api,normal,"Hold a weapon to store it",at,feet+23,13,210);
+        at=x+16;button(std::string_view(&funkeys::bag,1),"Close",feet+56);
+        if(p.extra)button(std::string_view(&p.extra.key,1),p.extra.text,feet+56);
     }
 public:
-    void draw(Inv& api,UI& ui,Clock now,vise::Host log,const BagPanel& panel,
-              funkeys::Hint wardrobe,funkeys::Hint group,funkeys::Hint patrol,bool onDuty){
-        if(now>=lookup){mobile=funkeys::phone(now);lookup=now+65;}
-        if(!panel.open&&!mobile&&!wardrobe&&!group&&!patrol)return;
+    bool firstDraw{};
+    bool prepare(Inv& api,UI& ui,Clock now,vise::Host log){
+        firstDraw=false;
         if(now>=retry&&!genuine){
             retry=now+1100;genuine=original(ui);
             if(genuine)log.log(VISE_LOG_INFO,"Fun HUD: native GTA UI atlas ready");
             else if(!tex){fallback(ui);if(!reported){log.log(VISE_LOG_INFO,"Fun HUD: waiting for native font atlas");reported=true;}}
         }
-        if(!tex)return;
+        if(!tex)return false;
         if(auto f=api.try_call<int>(n::MISC::GET_FRAME_COUNT)){
-            if(*f==frame)return;
+            if(*f==frame)return true;
             frame=*f;
         }
         if(now>=metrics){
@@ -178,10 +182,56 @@ public:
             metrics=now+2000;
         }
         api.invoke_void(n::GRAPHICS::SET_SCRIPT_GFX_DRAW_ORDER,4);
+        firstDraw=true;return true;
+    }
+    bool navigation(Inv& api,UI& ui,Clock now,vise::Host log,const Menu& menu,const Snapshot& snap){
+        if(!prepare(api,ui,now,log))return false;
+        if(!firstDraw)return true;
+        const float left=std::max(32.f,screen*.035f),width=std::min(696.f,screen-left*2);
+        const float x=left+22,edge=left+width-22;
+        rect(api,0,0,screen,1080,6,102);
+        rect(api,left,90,width,805,14,244);
+        if(menu.tab!=Tab::Home)text(api,normal,"Fun",x,129,17,185);
+        if(menu.tab==Tab::Home)text(api,normal,FunVersion,edge-normal.width(FunVersion,16),164,16,197);
+        text(api,bold,menu.title(),x,menu.tab==Tab::Home?164:176,42,252,width-44);
+        rect(api,x,215,width-44,1,152,150);
+        constexpr int visible=7;
+        int first=std::clamp(menu.cursor-visible+1,0,std::max(0,menu.size()-visible));
+        for(int i=first;i<std::min(first+visible,menu.size());++i){
+            const auto y=237.f+(i-first)*68.f;
+            const bool focus=i==menu.cursor;
+            rect(api,x,y,width-44,58,focus?240:42,focus?255:230);
+            auto value=menu.value(i,snap);float vwidth=normal.width(value,15);
+            float maxLabel=width-110-vwidth;
+            text(api,focus?bold:normal,menu.row(i,snap),x+18,y+28,21,focus?17:242,maxLabel);
+            if(*value)text(api,normal,value,edge-16-vwidth,y+28,15,focus?46:198);
+            else if(menu.tab==Tab::Home)text(api,normal,">",edge-32,y+28,17,focus?32:194);
+        }
+        if(menu.size()>visible){
+            auto range=std::to_string(first+1)+" - "+std::to_string(std::min(first+visible,menu.size()))+" of "+std::to_string(menu.size());
+            text(api,normal,range,edge-normal.width(range,13),728,13,187);
+        }
+        auto note=menu.detail(snap);
+        if(*note)text(api,normal,note,x,765,15,231,width-44);
+        rect(api,x,811,width-44,1,140,145);
+        text(api,normal,"Up / Down    Browse",x,850,14,210);
+        text(api,bold,"Enter    Select",x+200,850,14,248);
+        text(api,normal,"Back    Return",edge-normal.width("Back    Return",14),850,14,210);
+        return true;
+    }
+    void draw(Inv& api,UI& ui,Clock now,vise::Host log,const BagPanel& panel,
+              funkeys::Hint wardrobe,funkeys::Hint group,funkeys::Hint patrol,bool onDuty,funkeys::Hint syringe={},bool reticle=false){
+        if(now>=lookup){mobile=funkeys::phone(now);lookup=now+65;}
+        if(!panel.open&&!mobile&&!wardrobe&&!group&&!patrol&&!syringe&&!reticle)return;
+        if(!prepare(api,ui,now,log))return;
+        if(!firstDraw)return;
+        if(reticle){
+            rect(api,screen*.5f-3,537,6,6,18,200);rect(api,screen*.5f-1,539,2,2,255,255);
+        }
         if(panel.open)list(api,panel,onDuty);
         // The scanned vehicle card occupies the lower right, starting at y=726.
         float y=mobile?657.f:853.f;
-        for(auto h:{mobile,group,patrol,wardrobe}){
+        for(auto h:{mobile,syringe,group,patrol,wardrobe}){
             if(!h||(h.key==funkeys::bag&&panel.open))continue;
             hint(api,h,y);y-=44;
             if(mobile)break;
