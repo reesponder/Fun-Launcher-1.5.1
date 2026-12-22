@@ -8,7 +8,7 @@
 #include "WardrobeBag.hpp"
 #include "CopMode.hpp"
 #include "EquipmentDrops.hpp"
-#include "FunNavigation.hpp"
+#include "PauseSheet.hpp"
 #include "Version.hpp"
 
 namespace {
@@ -23,16 +23,17 @@ FunHud wardrobeHud;
 CopMode duty;
 EquipmentDrops drops;
 SyringeKit syringes;
-FunNavigation navigation;
+PauseSheet pauseSheet;
+std::atomic<uint32_t> lastWorldMs{},openedWorldMs{},sheetTicks{};
+std::atomic<Clock> openedWall{};
+std::atomic<bool> checkResume{};
+std::atomic<bool> waitForWorldClock{};
 bool fieldPage{};
 bool waitingForRespawn{};
 Handle lastLivePed{},returningPed{};
 Clock readySince{},suspendedAt{},nextRecoveryLog{};
 HANDLE mapping{};
 volatile LONG* bus{};
-std::atomic<bool> openRequested{};
-HANDLE handoffThread{};
-std::atomic<bool> stopHandoff{};
 bool active{},phoneEnabled=true, prev[256]{};
 Clock throttle{},nextSetup{},nextPoll{},callEnd{},lastInput{},messageUntil{},openSince{},snooze{};
 uint32_t prevGameTime{};
@@ -131,7 +132,6 @@ void pollReply(){
     int status=bus[6];message(status>=1&&status<=5?replies[status]:"Controller unavailable.");
 }
 void closePage(){
-    navigation.leave(crew.api);
     if(page&&ui.page_close)ui.page_close(ui.ctx,page);
     page=0;active=false;bag.close();duty.stop.menuOpen=false;
     if(!fieldPage){host.return_to_pause_entry(entry);host.set_pause_page_active(entry,false);}
@@ -148,11 +148,9 @@ bool worldAvailable(Clock now){
         host.log(VISE_LOG_INFO,live?"Fun: player replaced, suspending world actions":"Fun: player lost or dead, suspending world actions");
         crew.finishHitLog("player transition");
         duty.interrupted(inv);
-        navigation.leave(inv);
         syringes.suspend(inv);
         musicRunning=false;
         if(bus)InterlockedExchange(bus+11,0);
-        openRequested=false;
         // Close only our UI. Returning to the pause list here can interrupt Wasted.
         if(page && ui.page_close)ui.page_close(ui.ctx,page);
         if(active && !fieldPage && entry.id)host.set_pause_page_active(entry,false);
@@ -186,7 +184,7 @@ bool worldAvailable(Clock now){
         drops.cancel(inv,ui);
         // Consume any input left held across the death screen.
         for(int k:{'B','G','J','T','H'})prev[k]=pressed(k);
-        openRequested=false;handledAt=now;
+        handledAt=now;
         host.log(VISE_LOG_INFO,"Fun: respawn confirmed; player alive, screen visible, collision loaded");
     }
     waitingForRespawn=false;readySince=0;
@@ -235,30 +233,26 @@ void apply(Action cmd,Clock now){
     bus[3]=int(cmd);bus[8]=LONG(GetCurrentProcessId());bus[9]=LONG(GetTickCount());
     MemoryBarrier();lastSeq=InterlockedIncrement(&bus[4]);requestPending=true;
 }
-int32_t VISE_CALL onSelect(void*,vise_handle_t){
-    host.log(VISE_LOG_INFO,"Fun: pause row selected");
-    if(openRequested.exchange(true))return 1;
-    if(handoffThread){
-        if(WaitForSingleObject(handoffThread,0)!=WAIT_OBJECT_0)return 1;
-        CloseHandle(handoffThread);handoffThread=nullptr;
-    }
-    // The title suspends its script scheduler while the root pause list is visible.
-    // Dismiss that list on the same game window so the script can push its native page.
-    HWND game=GetForegroundWindow();
-    if(focused()){
-        handoffThread=CreateThread(nullptr,0,[](void* data)->DWORD{
-            HWND window=static_cast<HWND>(data);
-            Sleep(160);
-            if(stopHandoff||!openRequested||GetForegroundWindow()!=window)return 0;
-            INPUT press{};press.type=INPUT_KEYBOARD;
-            press.ki.wScan=WORD(MapVirtualKeyW(VK_ESCAPE,MAPVK_VK_TO_VSC));press.ki.dwFlags=KEYEVENTF_SCANCODE;
-            if(SendInput(1,&press,sizeof press)==1){
-                Sleep(85);press.ki.dwFlags|=KEYEVENTF_KEYUP;SendInput(1,&press,sizeof press);
-            }
-            return 0;
-        },game,0,nullptr);
-    }
+void returnFromSheet(){
+    // The row never left the stock list. Release command ownership without
+    // resetting the router's live focus, so an immediate second Enter reopens Fun.
+    host.set_pause_page_active(entry,false);
+    char line[160]{};
+    std::snprintf(line,sizeof line,"Fun: closed to native pause after %llums, game clock %u, script ticks during sheet %u",
+        (unsigned long long)(GetTickCount64()-openedWall.load()),unsigned(openedWorldMs.load()),unsigned(sheetTicks.load()));
+    host.log(VISE_LOG_INFO,line);waitForWorldClock=true;checkResume=true;
+}
+int32_t VISE_CALL onSelect(void*,vise_handle_t selected){
+    if(pauseSheet.open())return 1;
+    HWND owner=GetForegroundWindow();
+    if(!focused()||host.set_pause_page_active(selected,true)!=VISE_OK)return 0;
+    openedWorldMs=lastWorldMs.load();openedWall=GetTickCount64();sheetTicks=0;
+    if(!pauseSheet.begin(owner,returnFromSheet)){host.return_to_pause_entry(selected);return 0;}
+    host.log(VISE_LOG_INFO,"Fun: sheet opened inside native pause");
     return 1;
+}
+int32_t VISE_CALL onPauseCommand(void*,vise_handle_t,const vise_pause_command_v1*){
+    return pauseSheet.open()?1:0;
 }
 void doMenu(Clock now){
     if(active && fieldPage && menu.tab==Tab::Stop && !duty.stop.menuOpen){closePage();return;}
@@ -271,22 +265,8 @@ void doMenu(Clock now){
         active=true;fieldPage=true;openSince=lastInput=now;bag.open(true);menu.go(Tab::Bag);
         for(int k:{VK_RETURN,VK_ESCAPE,VK_UP,VK_DOWN,VK_BACK})prev[k]=pressed(k);
     }
-    if(openRequested.exchange(false)){
-        if(!active){active=true;openSince=now;lastInput=now;menu.go(Tab::Home);
-            for(int k:{VK_RETURN,VK_ESCAPE,VK_UP,VK_DOWN,VK_BACK})prev[k]=pressed(k);
-            host.set_pause_page_active(entry,true);}
-    }
     if(!active)return;
     auto s=state(now);
-    if(!fieldPage&&menu.tiles()&&wardrobeHud.navigation(crew.api,ui,now,host,menu,s)){
-        if(page){ui.page_close(ui.ctx,page);page=0;}
-        navigation.enter(crew.api);
-        const auto input=navigation.read(crew.api,now,focused());
-        if(input!=Input::None)apply(menu.input(input,s),now);
-        if(!active||!menu.tiles())navigation.leave(crew.api);
-        return;
-    }
-    navigation.leave(crew.api);
     auto p=menu.tab==Tab::Bag?bag.render(now):menu.render(s);
     const char* buttons[]={p.primary,"Back","Previous","Next"};
     if(!page){
@@ -321,16 +301,14 @@ void doMenu(Clock now){
 }
 void VISE_CALL tick(void*,double){
     Clock now=GetTickCount64();
+    // Pause routing and the sheet have their own input clock. World actions run only on a live script tick.
+    if(pauseSheet.open()){++sheetTicks;return;}
     // Script sprites last one game frame, including frames between AI updates.
     if(!active&&!waitingForRespawn)duty.renderClock(crew.api,patrolClock,now);
     const bool fg=focused();
     const bool eligible=fg&&!active&&!waitingForRespawn;
     if(ui.available){
         syringes.frame(crew.api,ui,now,lastLivePed,!active&&!waitingForRespawn,eligible&&!bag.panel().open);
-        if(active&&!fieldPage&&menu.tiles()&&navigation.open()){
-            if(fg)navigation.capture(crew.api);
-            wardrobeHud.navigation(crew.api,ui,now,host,menu,state(now));
-        }
     }
     const bool j=key(funkeys::bag)&&eligible;
     const bool extra=key(funkeys::trunk)&&eligible&&bag.panel().open;
@@ -355,7 +333,7 @@ void VISE_CALL tick(void*,double){
     if(!ui.available||!ui.page_show)return;
     if(now>=nextSetup){
         connect();
-        if(!entry.id)host.register_pause_entry("Fun",onSelect,nullptr,nullptr,&entry);
+        if(!entry.id)host.register_pause_entry("Fun",onSelect,onPauseCommand,nullptr,&entry);
         if(phoneEnabled&&!contact){
             vise_gameui_phone_contact_opts_v1 o{};o.size=sizeof o;o.subtitle="Crew dispatch";o.arm_call=1;
             if(ui.phone_contact_callable_add(ui.ctx,0,"Hitman Crew",&o,&contact)==VISE_OK&&contact)
@@ -368,7 +346,32 @@ void VISE_CALL tick(void*,double){
         (duty.hint()||crew.api.call<bool>(n::PED::IS_PED_IN_ANY_VEHICLE,crew.current(),false));
     bag.tick(ui,crew.api,now,active,key('B'),fg,duty.busy()&&!duty.on(),j&&!patrolKey,nav,extra);
     pollReply();doMenu(now);
+    static Clock nextSnapshot{};
+    if(now>=nextSnapshot){
+        auto s=state(now);
+        PauseSnapshot data;data.state=s;data.shift=s.dutyStatus;data.driver=s.driverInfo;data.feedback=s.feedback;
+        data.bag=bag.pauseContents(crew.api,now);data.save=bag.saveId();pauseSheet.publish(std::move(data));nextSnapshot=now+220;
+    }
     const auto gameTime=crew.api.call<uint32_t>(n::MISC::GET_GAME_TIMER);
+    static uint32_t firstResumeTime{};
+    if(checkResume.load())firstResumeTime=gameTime;
+    if(waitForWorldClock && gameTime-firstResumeTime>=220)waitForWorldClock=false;
+    PauseChoice choice{};
+    if(!active && !waitForWorldClock && (!bus||bus[4]==bus[5]) && pauseSheet.next(choice)){
+        if(choice.save!=bag.saveId())message("Save changed. Menu action discarded.");
+        else if(choice.action==Action::OpenBag){
+            if(bag.resumeChoice(choice.bagRow,choice.item,choice.label,ui,crew.api,now)){
+                active=fieldPage=true;openSince=lastInput=now;menu.go(Tab::Bag);
+            }
+        }else apply(choice.action,now);
+    }
+    lastWorldMs=gameTime;
+    if(checkResume.exchange(false)){
+        char line[160]{};
+        std::snprintf(line,sizeof line,"Fun: first gameplay tick after pause, wall elapsed %llums, game clock advanced %ums",
+            (unsigned long long)(now-openedWall.load()),unsigned(gameTime-openedWorldMs.load()));
+        host.log(VISE_LOG_INFO,line);
+    }
     if(prevGameTime && !active)elapsedGameplay+=std::min<uint32_t>(gameTime-prevGameTime,250);
     const bool countShift=!active||fieldPage;
     const uint32_t patrolDelta=gameTime-prevPatrolTime;
@@ -413,13 +416,13 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api,vise_plugin_info_v1* info){
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* api){
     if(host.get()!=api)return;
-    stopHandoff=true;
+    pauseSheet.shutdown();
     host.unregister_tick(ticker);
     if(entry.id)host.unregister_pause_entry(entry);
-    if(handoffThread){WaitForSingleObject(handoffThread,INFINITE);CloseHandle(handoffThread);}
+
     if(contact&&ui.phone_contact_callable_remove)ui.phone_contact_callable_remove(ui.ctx,contact);
     if(page&&ui.page_close)ui.page_close(ui.ctx,page);
-    navigation.leave(crew.api);
+
     if(ui.available)syringes.shutdown(crew.api);
     duty.shutdown(crew.api,!waitingForRespawn);
     if(ui.available)wardrobeHud.release(ui);

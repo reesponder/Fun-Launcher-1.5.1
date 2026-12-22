@@ -4,8 +4,18 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace story {
+using ClothingList=std::vector<std::pair<uint32_t,std::string>>;
+struct PauseBag {
+    std::vector<std::string> rows;
+    ClothingList packed;
+    std::shared_ptr<const ClothingList> wardrobe;
+    bool carried{},atWardrobe{},reading{};
+};
 enum class Tab { Home, Access, Story, Wallet, ConfirmCash, ConfirmLink, Phone, Equipment, ConfirmCancel, Bag, Duty, Stop };
 enum class Input { None, Select, Back, Next, Prev };
 enum class Action { None=0, Doors, OnHit, Scanner, Properties, Vehicles, Contacts, Cash, Link, Phone, Close, Hammer, Rifle, Knife, Ammo, Refill, Loadout, CancelCrew, OpenBag, StartDuty, ExtendDuty, EndDuty, Machete, Claw, Wortham, Sniper, Licence, Registration, Question, Warning, Citation, EndStop, DropSyringe, EquipSyringe };

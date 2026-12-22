@@ -1,14 +1,14 @@
-# Fun 1.7.0 · Story Mode
+# Fun 1.7.1 · Story Mode
 
 Fun adds a page to the pause menu in Jason’s story mode. Open **Esc → Fun** to start a patrol, pack a change of clothes, manage properties, or configure the phone and scanner. The desktop launcher installs the plugins, starts their controller with the game and collects the session report when you exit.
 
-**[Download Fun 1.7.0 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.7.0/Fun-1.7.0-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.7.0)
+**[Download Fun 1.7.1 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.7.1/Fun-1.7.1-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.7.1)
 
 <img src="Launcher-preview.png" alt="The Play tab with launch profile, starting location and Start game" width="680">
 
 ## First launch
 
-1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.7.0.exe**.
+1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.7.1.exe**.
 2. On first setup Fun searches local disks for **vodka.exe** and **game_scarlett_master.exe**. The window shows full paths as it finds them and identifies VODKA 0.7.5. With one matching installation, click **Use these paths**. With multiple copies, select the ones you play. You can confirm during the search, or use **Browse** for a network share or a file outside the search.
 3. Fun installs its plugins in the selected VODKA 0.7.5 runtime. If you only have the game, choose **Install a separate VODKA 0.7.5 runtime**. Fun also offers a separate installation when the selected runtime is another build. Setup targets game build **1.0.2.1** on Windows x64. Keep internet access available during installation.
 4. Choose **Continue from save** on the Play tab and start the game. Once Jason is in free roam, press **Esc**, select **Fun**, and open **Clothing bag** or **Cop Mode**. The launcher starts the controller in the background.
@@ -19,7 +19,7 @@ The launcher's memory check requires 21 GiB of available physical RAM and enough
 
 ## In the game
 
-Open **Esc → Fun** in story mode. Use **Up** and **Down** to move, **Enter** to select and **Back** to return. The seven entries below appear in the same order as the pause menu.
+Open **Esc → Fun** in story mode. The game stays paused inside Fun. Use **Up/Down** to browse the left column, **Enter** to focus the options on the right, and **Enter** again to select. **Esc** goes back one level. Gameplay changes marked **Pending** apply after you resume play. Select a pending change again to cancel it. The seven entries below appear in the same order as the pause menu.
 
 | Menu entry | Open it when you want to… |
 | --- | --- |
@@ -138,14 +138,14 @@ Fun Garage requests a **Bravado Gauntlet Hellfire** in place of Jason’s **1970
 
 | File in the extracted ZIP | Role |
 | --- | --- |
-| `Fun 1.7.0.exe` | Launcher and first-run setup |
+| `Fun 1.7.1.exe` | Launcher and first-run setup |
 | `DoorBreach.exe` | Background story controller, save-linked database and optional audio |
 | `payload/plugins/Fun.asi` | Native **Esc → Fun** page, wardrobe, phone, equipment and patrol |
 | `payload/plugins/DoorBreach.asi` | Doors, scanner, properties, vehicles and other story functions |
 | `payload/plugins/FunArrival.asi`, `payload/scripts/FunGarage.luau` | Arrival and garage |
 | `payload/plugins/RouteTrial.asi`, `DriveReport.exe` | Benchmark and session reporting |
 
-Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.7.0: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
+Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.7.1: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
 
 ## Upgrading from a preview
 

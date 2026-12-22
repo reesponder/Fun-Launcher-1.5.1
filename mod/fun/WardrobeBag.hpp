@@ -33,6 +33,11 @@ class WardrobeBag {
     uint32_t readIndex{},readCount{};
     size_t cursor{};
     std::vector<uint32_t> owned;
+    std::shared_ptr<const ClothingList> pauseWardrobe;
+    ClothingList pauseScan;
+    uint32_t pauseRemaining{},pauseTotal{};
+    uint64_t pauseGeneration{};
+    Clock pauseRefresh{};
     std::string status;
     bool visiting{},scanning{};
     static bool valid(const Record& value) {
@@ -293,6 +298,54 @@ class WardrobeBag {
         }
     }
 public:
+    uint64_t saveId()const{return readable?generation:0;}
+    PauseBag pauseContents(Inv& api,Clock now){
+        PauseBag data;
+        if(!isJason||!readable)return data;
+        data.carried=saved.location==Carried;data.atWardrobe=packingSite();
+        for(size_t i=0;i<(data.carried?5u:1u);++i)data.rows.emplace_back(actionLabel(i));
+        for(unsigned i=0;i<saved.count;++i)if(auto g=garment(saved.items[i]))
+            data.packed.emplace_back(saved.items[i],catalog::format_wardrobe_item_label(*g));
+        if(!data.carried||!data.atWardrobe||!clothes.get||!clothes.count){
+            pauseRefresh=0;pauseRemaining=0;pauseWardrobe.reset();return data;
+        }
+        if(generation!=pauseGeneration||now>=pauseRefresh){
+            auto n=api.try_call<uint32_t>(clothes.count,0xC0000003u);
+            if(!n||*n>4096)return data;
+            if(!pauseRefresh||generation!=pauseGeneration||*n!=pauseTotal||(!pauseRemaining&&!pauseWardrobe)){
+                pauseScan.clear();pauseWardrobe.reset();pauseRemaining=pauseTotal=*n;pauseGeneration=generation;
+            }
+            pauseRefresh=now+1200;
+        }
+        if(!pauseWardrobe){
+            for(unsigned n=0;n<16&&pauseRemaining;++n){
+                auto id=api.call<uint32_t>(clothes.get,0xC0000003u,--pauseRemaining);
+                if(auto g=garment(id);g&&std::none_of(pauseScan.begin(),pauseScan.end(),[&](const auto& x){return x.first==id;}))
+                    pauseScan.emplace_back(id,catalog::format_wardrobe_item_label(*g));
+            }
+            if(!pauseRemaining)pauseWardrobe=std::make_shared<const ClothingList>(std::move(pauseScan));
+        }
+        data.wardrobe=pauseWardrobe;data.reading=pauseRemaining!=0;return data;
+    }
+    bool resumeChoice(int index,uint32_t item,const std::string& expected,UI& ui,Inv& api,Clock now){
+        readSave(ui,now);
+        if(!readable||!isJason||index<0||index>=int(saved.location==Carried?5:1))return false;
+        if(item){
+            if(!accessible()||index>2)return false;
+            open(false);
+            if(index==1){view=View::Pack;owned={item};cursor=0;}
+            else{
+                auto it=std::find(saved.items.begin(),saved.items.begin()+saved.count,item);
+                if(it==saved.items.begin()+saved.count){close();return false;}
+                cursor=size_t(it-saved.items.begin());view=index==0?View::Wear:View::Unpack;
+            }
+            input(Input::Select,ui,api,now);close();return false;
+        }
+        if(expected!=actionLabel(index))return false;
+        open(false);cursor=size_t(index);input(Input::Select,ui,api,now);
+        if(view!=View::Main){worldPage=true;return true;}
+        close();return false;
+    }
     void useEquipment(SyringeKit& equipment){kit=&equipment;}
     void setup(vise::Host host,UI& ui){
         logger=host;clothes.setup(host);world.setup(host);pocket.setup(host);
