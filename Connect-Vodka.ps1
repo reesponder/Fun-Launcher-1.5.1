@@ -36,6 +36,19 @@ if (!$GameExe) {
 }
 $game = Get-Item -LiteralPath $GameExe
 if ($game.PSIsContainer -or $game.Name -ine 'game_scarlett_master.exe') { throw 'Select game_scarlett_master.exe.' }
+if ($starter) {
+    # A previous starter can point at a different copy from the one selected in setup.
+    # Read its declared path as data. Use the generated game-specific wrapper on mismatch.
+    $target = $null
+    $startFile = Get-Item -LiteralPath $starter
+    if ($startFile.Length -le 65536) {
+        $literal = [regex]::Match([IO.File]::ReadAllText($starter),'(?im)^\s*(?!rem\s|::)[^\r\n]*?\brun\s+"([A-Za-z]:\\[^"\r\n]*\\game_scarlett_master\.exe)"')
+        if ($literal.Success) { $target = $literal.Groups[1].Value }
+    }
+    $pointer = Join-Path $startFile.DirectoryName 'game-path.txt'
+    if (!$target -and [IO.File]::Exists($pointer)) { $target = [IO.File]::ReadAllText($pointer).Trim().Trim('"') }
+    if ($target -and [IO.Path]::IsPathRooted($target) -and [IO.Path]::GetFullPath($target) -ine $game.FullName) { $starter = $null }
+}
 $config = [IO.Directory]::CreateDirectory($ConfigDirectory).FullName
 $id = [Guid]::NewGuid().ToString('N')
 $connection = Join-Path $config ('runtime-' + $id)

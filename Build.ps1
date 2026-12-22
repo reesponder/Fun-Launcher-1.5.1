@@ -29,11 +29,14 @@ internal static class FunBuild { internal const string Version="$version"; }
         "/resource:$root\LaunchWindow.xaml,Fun.Window","/resource:$root\fonts\OFL.txt,Fun.FontLicense",
         "/resource:$root\launcher.ps1,Launcher.ps1","/resource:$resources,Fun $version.g.resources",
         "/out:$root\Fun $version.exe",$meta,"$root\Launcher.cs","$root\LaunchWindow.cs",
-        "$root\LaunchPreferences.cs","$root\TrialMenu.cs","$root\ShaderHeap.cs","$root\RuntimeLocation.cs")
+        "$root\LaunchPreferences.cs","$root\TrialMenu.cs","$root\ShaderHeap.cs","$root\RuntimeLocation.cs",
+        "$root\InstallationSearch.cs","$root\InstallationPicker.cs")
     & "$framework\csc.exe" @argsLauncher
     if ($LASTEXITCODE) { throw 'Launcher build failed.' }
     & "$framework\csc.exe" /nologo /target:exe /platform:x64 /optimize+ "/out:$root\DriveReport.exe" "$root\DriveReport.cs" "$root\Route.cs" "$root\Trial.cs" "$root\TrialMenu.cs" "$root\RuntimeLocation.cs"
     if ($LASTEXITCODE) { throw 'Reporter build failed.' }
+    $setupCmd = "@echo off" + [Environment]::NewLine + ('start "" "%~dp0Fun ' + $version + '.exe" --setup') + [Environment]::NewLine
+    [IO.File]::WriteAllText((Join-Path $root 'Setup-Runtime.cmd'),$setupCmd,[Text.Encoding]::ASCII)
 } finally {
     foreach ($path in $meta,$resources) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } }
 }

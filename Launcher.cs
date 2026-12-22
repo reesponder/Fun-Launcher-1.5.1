@@ -83,6 +83,7 @@ internal static class Launcher
     private static int Main(string[] args)
     {
         bool check = args.Length == 1 && args[0] == "--check";
+        bool setupOnly = args.Length == 1 && args[0] == "--setup";
         using (var launchLock = new Mutex(false, @"Local\GTA Launcher Startup"))
         {
             bool ownsLock = false;
@@ -92,9 +93,13 @@ internal static class Launcher
                 catch (AbandonedMutexException) { ownsLock = true; }
                 if (!ownsLock)
                     throw new InvalidOperationException("Fun is already open or preparing another launch.");
-                if (args.Length != 0 && !check) throw new ArgumentException("Supported option: --check");
+                if (args.Length != 0 && !check && !setupOnly) throw new ArgumentException("Supported options: --check, --setup");
                 if (check) return Run(DefaultProfile, true, Console.WriteLine, new LaunchPreferences(""));
-                if (!EnsureSetup()) return 0;
+                if (!EnsureSetup(setupOnly)) return 0;
+                if (setupOnly) {
+                    System.Windows.MessageBox.Show("Setup complete. Open Fun to play.", "Fun " + FunBuild.Version);
+                    return 0;
+                }
                 var app = new System.Windows.Application();
                 LaunchWindow view = null;
                 view = new LaunchWindow(delegate(char profile, Action<string> status) { Run(profile, false, status, view.Options); });
@@ -115,47 +120,38 @@ internal static class Launcher
         }
     }
 
-    private static bool EnsureSetup()
+    private static bool EnsureSetup(bool choosePaths)
     {
         string appRoot = AppFolder;
         bool runtime = File.Exists(Path.Combine(appRoot, "vodka.exe")) &&
                        File.Exists(Path.Combine(VodkaFolder, "Start VODKA.cmd"));
-        if (runtime && !RuntimeLocation.IsSupportedRunner(Path.Combine(appRoot,"vodka.exe"))) {
-            var fallback = System.Windows.MessageBox.Show(
-                "The configured runtime is a different VODKA build. Install 0.7.5 separately using your existing game?",
-                "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo);
-            return fallback == System.Windows.MessageBoxResult.Yes && InstallSeparate(null);
-        }
+        runtime = runtime && RuntimeLocation.IsSupportedRunner(Path.Combine(appRoot,"vodka.exe"));
         bool native = runtime && HasStoryMod(appRoot);
         bool connected = File.Exists(Path.Combine(VodkaFolder, "app-root.txt"));
         bool graphics = runtime && (connected || File.Exists(Path.Combine(appRoot, "fun-graphics-0.7.5.ready")));
-        if (native && graphics) return true;
-        var answer = System.Windows.MessageBox.Show(
-            runtime ? "Install Fun Story Mode and its dependencies in the configured VODKA runtime? Setup can upgrade a previous Fun preview."
-                    : "Set up Fun? Select vodka.exe to use your installed VODKA, or game_scarlett_master.exe to install a separate runtime.",
-            "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return false;
-        if (!runtime) {
-            var choose = new Microsoft.Win32.OpenFileDialog {
-                Title = "Choose your installed VODKA or game",
-                Filter = "VODKA or game executable|vodka.exe;game_scarlett_master.exe"
-            };
-            if (choose.ShowDialog() != true) return false;
-            if (String.Equals(Path.GetFileName(choose.FileName), "vodka.exe", StringComparison.OrdinalIgnoreCase)) {
-                if (RuntimeLocation.IsSupportedRunner(choose.FileName)) {
-                    if (!RunSetupScript("Connect-Vodka.ps1", "-VodkaExe", choose.FileName)) return false;
-                    VodkaFolder = RuntimeLocation.Resolve();
-                } else {
-                    var fallback = System.Windows.MessageBox.Show(
-                        "This VODKA executable differs from the tested 0.7.5 release. Install 0.7.5 separately and select your existing game?",
-                        "Fun " + FunBuild.Version, System.Windows.MessageBoxButton.YesNo);
-                    if (fallback != System.Windows.MessageBoxResult.Yes) return false;
-                    if (!InstallSeparate(null)) return false;
-                }
-            } else if (!InstallSeparate(choose.FileName)) return false;
+        string pointer = Path.Combine(VodkaFolder,"game-path.txt");
+        bool missingGame = File.Exists(pointer) &&
+            !InstallationSearch.Matches(File.ReadAllText(pointer).Trim().Trim('"'),InstallationSearch.Game);
+        if (native && graphics && !choosePaths && !missingGame) return true;
+        if (choosePaths || !runtime || missingGame) {
+            var choice=new InstallationPicker(VodkaFolder);
+            if (!choice.Show()) return false;
+            string runner=choice.RunnerPath, game=choice.GamePath;
+            if (runner==null) return InstallSeparate(game);
+            if (!RuntimeLocation.IsSupportedRunner(runner)) {
+                var fallback=System.Windows.MessageBox.Show(
+                    "This VODKA build differs from the tested 0.7.5 release. Install 0.7.5 separately for the selected game?",
+                    "Fun " + FunBuild.Version,System.Windows.MessageBoxButton.YesNo);
+                return fallback==System.Windows.MessageBoxResult.Yes && InstallSeparate(game);
+            }
+            if (!RunSetupScript("Connect-Vodka.ps1","-VodkaExe",runner,"-GameExe",game)) return false;
+            VodkaFolder=RuntimeLocation.Resolve();
         }
         else
         {
+            var answer=System.Windows.MessageBox.Show("Install Fun Story Mode and its dependencies in the configured VODKA runtime?",
+                "Fun " + FunBuild.Version,System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question);
+            if (answer!=System.Windows.MessageBoxResult.Yes) return false;
             if (!native) {
                 if (connected) RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot, "-KeepStarter");
                 else RunSetupScript("Install-Native.ps1", "-AppRoot", appRoot);
@@ -197,8 +193,7 @@ internal static class Launcher
             destination=basePath;
             for(int i=2; Directory.Exists(destination); ++i) destination=basePath+"-"+i;
         }
-        bool installed = game == null ? RunSetupScript("Setup-Runtime.ps1","-InstallRoot",destination)
-                                      : RunSetupScript("Setup-Runtime.ps1","-InstallRoot",destination,"-GameExe",game);
+        bool installed = RunSetupScript("Setup-Runtime.ps1","-InstallRoot",destination,"-GameExe",game);
         if (!installed) return false;
         VodkaFolder=destination;
         if (!HasStoryMod(AppFolder) || !File.Exists(Path.Combine(AppFolder,"fun-graphics-0.7.5.ready")))

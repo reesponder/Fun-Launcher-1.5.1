@@ -1,17 +1,19 @@
-# Fun 1.6.1 · Story Mode
+# Fun 1.7.0 · Story Mode
 
 Fun adds a page to the pause menu in Jason’s story mode. Open **Esc → Fun** to start a patrol, pack a change of clothes, manage properties, or configure the phone and scanner. The desktop launcher installs the plugins, starts their controller with the game and collects the session report when you exit.
 
-**[Download Fun 1.6.1 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.6.1/Fun-1.6.1-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.6.1)
+**[Download Fun 1.7.0 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.7.0/Fun-1.7.0-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.7.0)
 
 <img src="Launcher-preview.png" alt="The Play tab with launch profile, starting location and Start game" width="680">
 
 ## First launch
 
-1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.6.1.exe**.
-2. If you already play with VODKA 0.7.5, select your installed **vodka.exe**. If prompted, select **game_scarlett_master.exe** next. Fun installs its plugins into that runtime and uses its existing graphics files. When Fun finds **Start VODKA.cmd** next to the executable or above its `app` folder, it uses that starter for normal play. The mod targets game build **1.0.2.1** on 64-bit Windows.
-3. For a separate install, select **game_scarlett_master.exe** in the first picker. Fun also offers this option if the selected VODKA executable has a different build. This path downloads VODKA 0.7.5, VISE 0.9.1 and the graphics components into `%LOCALAPPDATA%\Fun\VODKA-0.7.5\app`. Keep internet access available during the first setup. The game and saves are supplied by the player.
+1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.7.0.exe**.
+2. On first setup Fun searches local disks for **vodka.exe** and **game_scarlett_master.exe**. The window shows full paths as it finds them and identifies VODKA 0.7.5. With one matching installation, click **Use these paths**. With multiple copies, select the ones you play. You can confirm during the search, or use **Browse** for a network share or a file outside the search.
+3. Fun installs its plugins in the selected VODKA 0.7.5 runtime. If you only have the game, choose **Install a separate VODKA 0.7.5 runtime**. Fun also offers a separate installation when the selected runtime is another build. Setup targets game build **1.0.2.1** on Windows x64. Keep internet access available during installation.
 4. Choose **Continue from save** on the Play tab and start the game. Once Jason is in free roam, press **Esc**, select **Fun**, and open **Clothing bag** or **Cop Mode**. The launcher starts the controller in the background.
+
+Fun remembers the selection for later launches. If you move the game or want to switch between copies, open **Setup-Runtime.cmd** to search again.
 
 The launcher's memory check requires 21 GiB of available physical RAM and enough commit headroom. The default profile requests DLSS 3× at 1920 × 1080. Frame generation support depends on the GPU, driver and runtime. Graphics setup installs D3D12, DLSS, Streamline, MFG-Unlocker, FSR, XeSS and SDL3.
 
@@ -136,14 +138,14 @@ Fun Garage requests a **Bravado Gauntlet Hellfire** in place of Jason’s **1970
 
 | File in the extracted ZIP | Role |
 | --- | --- |
-| `Fun 1.6.1.exe` | Launcher and first-run setup |
+| `Fun 1.7.0.exe` | Launcher and first-run setup |
 | `DoorBreach.exe` | Background story controller, save-linked database and optional audio |
 | `payload/plugins/Fun.asi` | Native **Esc → Fun** page, wardrobe, phone, equipment and patrol |
 | `payload/plugins/DoorBreach.asi` | Doors, scanner, properties, vehicles and other story functions |
 | `payload/plugins/FunArrival.asi`, `payload/scripts/FunGarage.luau` | Arrival and garage |
 | `payload/plugins/RouteTrial.asi`, `DriveReport.exe` | Benchmark and session reporting |
 
-Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.6.1: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
+Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.7.0: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
 
 ## Upgrading from a preview
 
