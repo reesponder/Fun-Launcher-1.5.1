@@ -311,7 +311,11 @@ void VISE_CALL tick(void*,double){
         syringes.frame(crew.api,ui,now,lastLivePed,!active&&!waitingForRespawn,eligible&&!bag.panel().open);
     }
     const bool j=key(funkeys::bag)&&eligible;
-    const bool extra=key(funkeys::trunk)&&eligible&&bag.panel().open;
+    static Clock trunkPolled{};
+    const bool trunkEdge=key(funkeys::trunk);
+    const bool extra=trunkEdge&&eligible&&!waitForWorldClock&&now-trunkPolled<500&&
+        (bag.panel().open||bag.trunkHint())&&!funkeys::phone(now);
+    trunkPolled=now;
     Input nav=Input::None;
     if(!active){
         const bool up=key(VK_UP),down=key(VK_DOWN),enter=key(VK_RETURN);
@@ -325,7 +329,7 @@ void VISE_CALL tick(void*,double){
     }
     if(eligible&&ui.available){
         const auto police=duty.hint();
-        wardrobeHud.draw(crew.api,ui,now,host,bag.panel(),police?funkeys::Hint{}:bag.hint(),crew.prompt,police,duty.on(),syringes.hint(),syringes.reticle());
+        wardrobeHud.draw(crew.api,ui,now,host,bag.panel(),police&&!bag.trunkHint()?funkeys::Hint{}:bag.hint(),crew.prompt,police,duty.on(),syringes.hint(),syringes.reticle(),bag.trunkNotice(now));
     }
     if(now<throttle&&!j&&nav==Input::None&&!extra)return;
     throttle=now+(active||!crew.idle()||duty.busy()?25:80);
@@ -360,9 +364,7 @@ void VISE_CALL tick(void*,double){
     if(!active && !waitForWorldClock && (!bus||bus[4]==bus[5]) && pauseSheet.next(choice)){
         if(choice.save!=bag.saveId())message("Save changed. Menu action discarded.");
         else if(choice.action==Action::OpenBag){
-            if(bag.resumeChoice(choice.bagRow,choice.item,choice.label,ui,crew.api,now)){
-                active=fieldPage=true;openSince=lastInput=now;menu.go(Tab::Bag);
-            }
+            bag.resumeChoice(choice.bagRow,choice.item,choice.save,ui,crew.api,now);
         }else apply(choice.action,now);
     }
     lastWorldMs=gameTime;

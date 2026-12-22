@@ -1,4 +1,4 @@
-# Fun Garage for Fun Arrival 1.1.0
+# Fun Garage for Fun Arrival 1.7.3
 
 Start Fun normally with Continue from save or one of the five destinations. No extra executable, key or console command is required. Route Trial does not activate the garage.
 
@@ -17,7 +17,9 @@ The two home anchors cover Jasonâ€™s Keys house and the parked truck location re
 
 The VISE Luau vehicle filter requests an alternative model during matching script-thread spawns. It checks the incoming and original models, Jasonâ€™s state and proximity to his home, his last car, the initial spawn or the active scene. The callback has no owner identifier. Proximity is a heuristic. Requests from other mods and unrelated traffic outside those conditions pass through unchanged.
 
-When a car has already streamed, the garage can provide a separate Hellfire. Only an unoccupied, stationary, marked, non-mission Ganado on the known driveway is eligible for temporary hiding. The module restores that pickup when the context changes. It never deletes a story vehicle. Preloaded vehicles, missions that insist on the original truck, scenes that bypass scripted spawns and pre-rendered footage may still show the pickup. Native ownership, tracking, locks and ignition flags do not guarantee registration in the story garage or persistent insurance.
+When a car has already streamed, the garage can provide a separate Hellfire. In free roam, the garage can hide an unoccupied Ganado in the recorded personal parking spot or a marked Ganado on a known driveway. It restores the original collision and freeze state when the story needs the truck. If the title supplies a personal marker, the garage asks the map to attach it to the replacement. The module restores that pickup when the context changes. It never deletes a story vehicle. Preloaded vehicles, missions that insist on the original truck, scenes that bypass scripted spawns and pre-rendered footage may still show the pickup. Native ownership, tracking, locks and ignition flags do not guarantee registration in the story garage or persistent insurance.
+
+The launcher also reads up to ten named waypoints from the runtime’s `app/plugins/FunStartingLocations.tsv`. Each row has a consecutive slot number, X, Y, Z and display name separated by tabs. The arrival checks ground near the recorded height before revealing the location. Car and motorcycle icons use the native map and radar. Each vehicle has one parking marker. Taking a seat hides it, and getting out restores it at the vehicle’s current position. The garage confirms removal through a world-coordinate lookup and retains the marker ID across plugin reloads in the same game session.
 
 ## Diagnostics
 

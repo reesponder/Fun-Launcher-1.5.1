@@ -257,7 +257,8 @@ public:
     }
     static float bootDistance(Inv& api,Handle car,Point here,bool open=true){
         if(!exists(api,car)||!api.call<bool>(n::ENTITY::IS_ENTITY_A_VEHICLE,car)||
-           api.call<bool>(n::ENTITY::IS_ENTITY_DEAD,car)||api.call<float>(n::ENTITY::GET_ENTITY_SPEED,car)>.45f)return 999.f;
+           api.call<bool>(n::ENTITY::IS_ENTITY_DEAD,car)||
+           !(api.try_call<float>(n::ENTITY::GET_ENTITY_SPEED,car).value_or(999.f)<=.45f))return 999.f;
         auto local=api.call<Point>(n::ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS,car,here);
         if(!vise::game::is_finite(local)||local.y>-.8f||local.y< -7.f||std::abs(local.x)>1.95f||std::abs(local.z)>2.35f)return 999.f;
         if(open&&!(api.call<float>(n::VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO,car,5)>.14f))return 999.f;
@@ -306,6 +307,12 @@ public:
     // Observe the game's own stow/take animation BEFORE trying to repair a
     // missing model. No implicit stow on a vehicle entry, outfit swap or death.
     enum class Movement { None, Wait, Stowed, Taken };
+    bool attachedInTrunk(Inv& api,Handle car)const{
+        return exists(api,car)&&isModel(api,prop)&&api.call<bool>(n::ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY,prop,car);
+    }
+    bool onJason(Inv& api,Handle ped)const{
+        return isModel(api,prop)&&carrier(api,prop)==ped;
+    }
     Movement observe(Inv& api,Handle ped,unsigned location,uint32_t token,Clock now,bool changing){
         if(now<suppressUntil||changing||!onFoot(api,ped)||
            api.call<bool>(n::PED::IS_PED_GETTING_INTO_A_VEHICLE,ped)||
@@ -314,10 +321,7 @@ public:
             clearTransfer();return Movement::None;
         }
         if(location==Trunk&&openCar.valid()&&matches(api,openCar,token)){
-            auto first=api.call<Handle>(n::PED::_GET_FIRST_ENTITY_PED_IS_CARRYING,ped);
-            if(isModel(api,first)&&carrier(api,first)==ped&&
-               (first==prop||!isModel(api,prop)||!api.call<bool>(n::ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY,prop,openCar)))
-                return Movement::Taken;
+            if(onJason(api,ped))return Movement::Taken;
         }
         if(location!=Body||!confirmed||owner!=ped||!sent||retiring)return Movement::None;
         bool live=isModel(api,prop);
@@ -329,11 +333,10 @@ public:
             lostNear=candidateCar;lossAt=now;transferPending=true;
             logger.log(VISE_LOG_INFO,"Clothing bag: native handoff near open trunk");
         }
-        bool attached=live&&api.call<bool>(n::ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY,prop,candidateCar);
-        if(!attached&&now-lossAt<820)return Movement::Wait;
-        if(live&&!attached){
-            auto local=api.call<Point>(n::ENTITY::GET_ENTITY_COORDS,prop,true);
-            if(!vise::game::is_finite(local)||gap(local,here)>4.5f){clearTransfer();return Movement::None;}
+        if(!attachedInTrunk(api,candidateCar)){
+            if(now-lossAt<1800)return Movement::Wait;
+            // The carry ended near the boot, but the object may simply be on the ground.
+            clearTransfer();suppressUntil=now+3500;return Movement::None;
         }
         openCar=candidateCar;return Movement::Stowed;
     }
@@ -396,7 +399,7 @@ public:
     void resumeAfterRespawn(){
         clearTransfer();openCar={};shop=home=busy=visible=false;refit();retry();
     }
-    void update(Inv& api,Handle ped,unsigned location,uint32_t token,Clock now,bool changing=false){
+    void update(Inv& api,Handle ped,unsigned location,uint32_t token,Clock now,bool changing=false,bool placingOwnBag=false){
         if(location==Trunk&&matches(api,openCar,token)){tracked=openCar;runtimeToken=token;}
         Handle target=location==Body?ped:location==Trunk&&matches(api,tracked,token)?tracked:Handle{};
         busy=false;
@@ -445,7 +448,7 @@ public:
             if(openCar!=target)return; // A closed trunk needs no replacement model.
             auto cargo=api.call<Point>(n::ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS,target,bootPoint(api,target));
             auto existing=at(api,cargo,1.35f);
-            if(existing.valid()&&api.call<bool>(n::ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY,existing,target)){
+            if(!placingOwnBag&&existing.valid()&&api.call<bool>(n::ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY,existing,target)){
                 visible=true;return;
             }
             acquire(api,target,Trunk,now);return;

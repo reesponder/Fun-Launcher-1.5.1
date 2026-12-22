@@ -35,9 +35,23 @@ inline bool empty(Handle h) {
     auto count=inv.try_call<int>(n::VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS,h);
     return driver && !driver->valid() && count && *count==0;
 }
+// DOES_BLIP_EXIST is scoped to the currently executing story script. Garage
+// coordinate blips live in world space, where GET_BLIP_COORDS works across scripts.
+inline std::optional<Vec3> markerCoordinates(int id) {
+    vise::NativeCall call;
+    if(!id || !call.push_i32(id) || host.invoke_native(n::MAP::GET_BLIP_COORDS,call)!=VISE_OK ||
+       call.ctx.return_count<2)return {};
+    const auto point=call.return_vec3();
+    return finite(point)?std::optional<Vec3>(point):std::nullopt;
+}
+inline bool nonzero(Vec3 p){return p.x!=0.f || p.y!=0.f || p.z!=0.f;}
+inline bool knownMarker(int id) {
+    const auto p=markerCoordinates(id);
+    return (p && nonzero(*p)) || (id && Map(inv).does_blip_exist(id));
+}
 inline int marker(Handle h) {
     int b=inv.call<int>(n::MAP::GET_BLIP_FROM_ENTITY,h,0);
-    return b && Map(inv).does_blip_exist(b) ? b : 0;
+    return knownMarker(b)?b:0;
 }
 inline bool parked(Handle h) {
     return empty(h) && !Entity(inv,h).is_entity_dead() &&
@@ -131,11 +145,73 @@ inline std::optional<Space> candidate(Vec3 center,Vec3 actor,int index,bool bike
     return s;
 }
 
+// The game draws these through its own map and radar. Keep entity blips and
+// coordinate blips mutually exclusive while the streaming system swaps handles.
+inline vise_gameui_api_v1 ui{};
+inline bool bindMap() {
+    if(ui.map_style_add) return true;
+    auto module=GetModuleHandleW(L"vise_core.dll");
+    auto query=module?GetProcAddress(module,"vise_core_get_gameui_api"):nullptr;
+    using Query=int(VISE_CALL*)(void*,uint32_t);
+    return query && std::bit_cast<Query>(query)(&ui,sizeof ui) && ui.map_style_add;
+}
+struct Legend {
+    uint32_t style{},sprite{},label{};
+    void init(bool bike) {
+        if(style || !bindMap()) return;
+        const char* name=bike?"FUN_PERSONAL_MOTORCYCLE":"FUN_PERSONAL_CAR";
+        vise_gameui_map_style_v1 desc{};
+        desc.size=sizeof desc;
+        desc.name=name;
+        if(!label && ui.text_key) ui.text_key(ui.ctx,bike?"Jason's Double-T":"Jason's Gauntlet Hellfire",&label);
+        // Prefer a title-defined icon for exactly this vehicle class.
+        for(auto parent:{bike?"BLIP_STYLE_PERSONAL_BIKE":"BLIP_STYLE_PERSONAL_CAR",
+                         bike?"BLIP_STYLE_PLAYER_MOTORCYCLE":"BLIP_STYLE_PLAYER_CAR"}) {
+            desc.parent_style=vise::game::joaat32(parent);
+            if(ui.map_style_add(ui.ctx,&desc,&style)==VISE_OK && style) return;
+        }
+        desc.parent_style=0;
+        if(!sprite && ui.map_sprite_add) {
+            std::array<uint8_t,40*40*4> pixels{};
+            for(int y=0;y<40;++y) for(int x=0;x<40;++x) {
+                int dx=x-20,dy=y-20;
+                auto wheel=[&](int cx){int r=(x-cx)*(x-cx)+(y-25)*(y-25);return r>=12 && r<=34;};
+                bool ink=bike?(wheel(9)||wheel(31)||
+                    (x>=9 && x<=21 && std::abs(y-(26-(x-9)/2))<2)||
+                    (x>=15 && x<=24 && y>=17 && y<=21)||
+                    (x>=24 && x<=32 && std::abs(y-(12+(x-24)*2))<2)||
+                    (x>=21 && x<=26 && y>=12 && y<=15)):
+                    ((std::abs(dx)<=6 && std::abs(dy)<=14)||
+                    (std::abs(dx)<=9 && std::abs(dy)<=10)||
+                    (std::abs(dx)<=11 && dy>=-4 && dy<=-2));
+                if(!bike && std::abs(dx)<6 && (dy==-5 || dy==-4 || dy==7)) ink=false;
+                if(ink)std::fill_n(&pixels[4*(y*40+x)],4,255);
+            }
+            vise_gameui_map_sprite_v1 icon{};
+            icon.size=sizeof icon; icon.name=name; icon.rgba=pixels.data();
+            icon.width=icon.height=40; icon.shape=VISE_GAMEUI_MAP_SPRITE_FRAME_NONE;
+            ui.map_sprite_add(ui.ctx,&icon,&sprite);
+        }
+        if(sprite) {
+            desc.sprite=sprite;
+            ui.map_style_add(ui.ctx,&desc,&style);
+        }
+    }
+    void close() {
+        if(style && ui.map_style_remove) ui.map_style_remove(ui.ctx,style);
+        if(sprite && ui.map_sprite_remove) ui.map_sprite_remove(ui.ctx,sprite);
+        if(label && ui.text_key_release) ui.text_key_release(ui.ctx,label);
+        *this={};
+    }
+};
 struct Slot {
     uint64_t hash;
     const char* name;
     Handle handle{};
-    int blip{};
+    int blip{},stockMarker{};
+    Legend legend{};
+    bool locationMarker{},occupiedByJason{},removing{};
+    Vec3 markerPosition{};
     bool requested{},hasLast{},waiting{},fromFilter{},wasDriven{},savedSpot{};
     Vec3 last{},expected{},saved{};
     Clock queued{},nextTry{},nextRequest{},lastCheck{},nextMarker{},confirmAt{},lateUntil{};
@@ -206,17 +282,91 @@ struct Slot {
         if(requested)Streaming(inv).release_model(hash);
         requested=false;
     }
-    void clearBlip() {
-        if(blip && Map(inv).does_blip_exist(blip))Map(inv).remove_blip(blip);
+    const char* markerHandoffKey()const {
+        return bike()?"FUN_GARAGE_BIKE_MARKER":"FUN_GARAGE_CAR_MARKER";
+    }
+    void saveMarker() const {
+        char data[160]{};
+        if(blip)std::snprintf(data,sizeof data,"%d %.5f %.5f %.5f",blip,
+                              markerPosition.x,markerPosition.y,markerPosition.z);
+        SetEnvironmentVariableA(markerHandoffKey(),blip?data:nullptr);
+    }
+    void resumeMarker() {
+        char data[160]{};
+        DWORD length=GetEnvironmentVariableA(markerHandoffKey(),data,sizeof data);
+        if(!length || length>=sizeof data)return;
+        SetEnvironmentVariableA(markerHandoffKey(),nullptr);
+        int id{}; Vec3 p{};
+        if(std::sscanf(data,"%d %f %f %f",&id,&p.x,&p.y,&p.z)!=4 || !id || !finite(p))return;
+        blip=id;
+        markerPosition=p;
+        locationMarker=true;
+        log("map icon retained on reload",p);
+    }
+    void markerLog(const char* operation,int id,Vec3 p)const {
+        char info[112];
+        std::snprintf(info,sizeof info,"%s [id=%d]",operation,id);
+        log(info,p);
+    }
+    void retryRemoval() {
+        if(!removing || !blip)return;
+        const int id=blip;
+        // The native may leave its argument intact in another script context.
+        // Never give up our only reference until the global lookup confirms removal.
+        int argument=id;
+        Map(inv).remove_blip(argument);
+        const auto p=markerCoordinates(id);
+        if(!p || nonzero(*p))return;
+        const auto stillOwned=inv.try_call<bool>(n::MAP::DOES_BLIP_EXIST,id);
+        if(!stillOwned || *stillOwned)return;
         blip=0;
+        removing=false;
+        markerLog("map icon removal confirmed",id,markerPosition);
+    }
+    void hideMarker() {
+        if(!blip || removing)return;
+        removing=true;
+        retryRemoval();
     }
     void track(Clock now) {
-        if(now<nextMarker)return;
-        nextMarker=now+3500;
-        int original=marker(handle);
-        if(blip && original && original!=blip)clearBlip();
-        if(!original && (!blip || !Map(inv).does_blip_exist(blip)))
-            blip=Map(inv).add_blip_for_entity("blip_style_objective",handle);
+        const auto ped=inv.call<Handle>(n::PLAYER::PLAYER_PED_ID);
+        const bool seated=live() && ped.valid() &&
+            inv.call<bool>(n::PED::IS_PED_SITTING_IN_VEHICLE,ped,handle);
+        if(seated!=occupiedByJason) {
+            occupiedByJason=seated;
+            nextMarker=0;
+            log(seated?"Jason seated, hiding vehicle icon":"Jason left, restoring vehicle icon",last);
+        }
+        if(seated || knownMarker(stockMarker)) {hideMarker();return;}
+        if(now<nextMarker || !hasLast)return;
+        nextMarker=now+(live()?450:3500);
+        // If Jason gets off before another script released the marker, reuse
+        // the existing marker instead of allocating a second one.
+        removing=false;
+        legend.init(bike());
+        if(!legend.style)return;
+        if(blip) {
+            const auto actual=markerCoordinates(blip);
+            if(!actual)return;
+            if(nonzero(*actual) || Map(inv).does_blip_exist(blip)) {
+                if(!within(*actual,last,.25f,.25f)) {
+                    inv.call<bool>(n::MAP::SET_BLIP_COORDS,blip,last);
+                    const auto moved=markerCoordinates(blip);
+                    if(!moved || !within(*moved,last,.25f,.25f))return;
+                    markerPosition=*moved;
+                }
+                if(locationMarker && live())markerLog("map icon follows parked vehicle",blip,last);
+                locationMarker=!live();
+                return;
+            }
+            blip=0;
+        }
+        locationMarker=!live();
+        blip=Map(inv).add_blip_for_coords(legend.style,last);
+        if(!blip)return;
+        markerPosition=last;
+        if(legend.label)inv.invoke_void(n::MAP::_BLIP_SET_TEXT_BY_HASH,blip,legend.label);
+        markerLog("map icon created",blip,last);
     }
     void ownership() {
         const auto h=handle;
@@ -244,14 +394,14 @@ struct Slot {
         confirmAt=now+2200;
         lateUntil=0;
         log(created?"parking spawn confirmed":(fromFilter?"model replacement confirmed":"existing vehicle matched"),last);
-        nextMarker=now+1800;
+        nextMarker=0;
+        track(now);
         if(bike())release();
     }
     void refresh(Clock now) {
-        if(!live())return;
+        if(!live()){track(now);return;}
         if(model(handle)!=hash || Entity(inv,handle).is_entity_dead()) {
             log("unloaded or destroyed",last);
-            clearBlip();
             handle={};
             wasDriven=false;
             if(savedSpot)last=saved;
@@ -333,36 +483,52 @@ struct Slot {
 // car exists. Restore its previous state on any change of ownership/context.
 struct Original {
     Handle h{};
-    bool hidden{};
+    bool hidden{},wasFrozen{},hadNoCollision{};
+    int storyMarker{};
     void restore() {
         if(hidden && model(h)==ganado) {
             Entity truck(inv,h);
-            truck.set_entity_collision(true,true);
+            if(storyMarker && Map(inv).does_blip_exist(storyMarker))
+                inv.call<int>(n::MAP::_BLIP_SET_ATTACHED_ENTITY,storyMarker,h,0u,0,false);
+            truck.set_entity_collision(!hadNoCollision,true);
             truck.set_visible(true);
-            truck.freeze_entity_position(false);
+            truck.freeze_entity_position(wasFrozen);
         }
         hidden=false;
+        storyMarker=0;
     }
     void reset(){restore(); h={};}
-    void reconcile(bool allow,Handle ped) {
+    void reconcile(Handle replacement,Handle ped) {
         if(!h.valid())return;
         if(model(h)!=ganado){reset();return;}
         const Entity truck(inv,h);
-        if(!allow || !driveway(truck.coords()) || !parked(h) || !marker(h) ||
-            inv.try_call<bool>(n::ENTITY::IS_ENTITY_A_MISSION_ENTITY,h).value_or(true) ||
+        int32_t mission=1;
+        const bool freeRoam=bindMap() && ui.mission_flag_get &&
+            ui.mission_flag_get(ui.ctx,&mission)==VISE_OK && !mission;
+        const bool exact=within(truck.coords(),keys,2.4f,1.5f);
+        if(!replacement.valid() || !freeRoam || !driveway(truck.coords()) || (!exact && !storyMarker && !marker(h)) ||
+            !(hidden?empty(h):parked(h)) ||
             (inv.call<bool>(n::PED::IS_PED_GETTING_INTO_A_VEHICLE,ped) &&
                 inv.call<Handle>(n::PED::GET_VEHICLE_PED_IS_ENTERING,ped,false)==h)) {
             restore();
             return;
         }
         if(hidden)return;
-        if(!inv.call<bool>(n::ENTITY::IS_ENTITY_VISIBLE,h) ||
-           inv.try_call<bool>(n::ENTITY::_IS_ENTITY_FROZEN,h).value_or(true) ||
-           inv.try_call<bool>(n::ENTITY::GET_ENTITY_COLLISION_DISABLED,h).value_or(true))
-            return;
-        if(!truck.freeze_entity_position(true))return;
+        if(!inv.call<bool>(n::ENTITY::IS_ENTITY_VISIBLE,h))return;
+        auto frozen=inv.try_call<bool>(n::ENTITY::_IS_ENTITY_FROZEN,h);
+        auto noCollision=inv.try_call<bool>(n::ENTITY::GET_ENTITY_COLLISION_DISABLED,h);
+        if(!frozen || !noCollision || !truck.freeze_entity_position(true))return;
+        wasFrozen=*frozen;
+        hadNoCollision=*noCollision;
         hidden=true;
-        if(!truck.set_entity_collision(false,true) || !truck.set_visible(false))restore();
+        if(!truck.set_entity_collision(false,true) || !truck.set_visible(false)){restore();return;}
+        const int source=marker(h);
+        if(source) {
+            inv.call<int>(n::MAP::_BLIP_SET_ATTACHED_ENTITY,source,replacement,0u,0,false);
+            if(marker(replacement)==source)storyMarker=source;
+        }
+        host.log(VISE_LOG_INFO,storyMarker?"Fun Garage: story marker transferred from personal Ganado":
+            "Fun Garage: parked personal Ganado masked during free roam");
     }
 };
 
@@ -388,23 +554,59 @@ struct Fleet {
         if(finite(p) && !self.car.live() && !self.car.waiting)
             self.car.expect(p,GetTickCount64(),true);
     }
+    void resume() {
+        char hint[320]{};
+        // Hot-reload state only lives in this VODKA process. The optional
+        // PID-specific handoff is consumed once when upgrading older builds.
+        if(!GetEnvironmentVariableA("FUN_GARAGE_HANDOFF",hint,sizeof hint)) {
+            wchar_t path[MAX_PATH]{},root[MAX_PATH]{};
+            const DWORD size=GetTempPathW(MAX_PATH,root);
+            if(!size || size>MAX_PATH-40)return;
+            std::swprintf(path,MAX_PATH,L"%lsFunGarage-%lu.resume",root,GetCurrentProcessId());
+            auto f=_wfopen(path,L"rb");
+            if(!f)return;
+            const bool read=std::fgets(hint,sizeof hint,f)!=nullptr;
+            std::fclose(f); DeleteFileW(path);
+            if(!read)return;
+        }
+        SetEnvironmentVariableA("FUN_GARAGE_HANDOFF",nullptr);
+        int useBase=0,hasCar=0,hasBike=0;
+        Vec3 anchor{},c{},b{};
+        if(std::sscanf(hint,"%d %f %f %f %d %f %f %f %d %f %f %f",&useBase,&anchor.x,&anchor.y,&anchor.z,
+            &hasCar,&c.x,&c.y,&c.z,&hasBike,&b.x,&b.y,&b.z)!=12 || !finite(anchor)||!finite(c)||!finite(b))return;
+        if(useBase)arrived(anchor);
+        if(hasCar){car.last=c;car.hasLast=true;}
+        if(hasBike){bike.last=b;bike.hasLast=true;}
+        host.log(VISE_LOG_INFO,"Fun Garage: recovering this session's parked vehicles");
+    }
+    void handoff() {
+        char hint[320]{};
+        std::snprintf(hint,sizeof hint,"%d %.3f %.3f %.3f %d %.3f %.3f %.3f %d %.3f %.3f %.3f",
+            int(selected),custom.x,custom.y,custom.z,int(car.hasLast),car.last.x,car.last.y,car.last.z,
+            int(bike.hasLast),bike.last.x,bike.last.y,bike.last.z);
+        SetEnvironmentVariableA("FUN_GARAGE_HANDOFF",hint);
+    }
     void start() {
         enabled=true;
         car.readPark();
         bike.readPark();
+        resume();
+        car.resumeMarker(); bike.resumeMarker();
         if(host.has_events())subscribed=host.subscribe_event("fun:hellfire",replaced,this,&subscription)==VISE_OK;
         host.log(VISE_LOG_INFO,subscribed ? "Fun Garage: listening for story vehicles" :
             "Fun Garage: events unavailable, using parking only");
     }
     void stop() {
         if(!enabled)return;
+        handoff();
         if(subscribed) {
             host.emit_event("fun:garage",R"({"v":1,"ready":0})");
             host.unsubscribe_event(subscription);
         }
         original.reset();
         for(auto* s:{&car,&bike}) {
-            s->clearBlip();
+            s->saveMarker();
+            s->legend.close();
             s->release();
         }
         enabled=false;
@@ -415,13 +617,13 @@ struct Fleet {
         haveBase=false;
         since=nextScan=next=nextPulse=0;
     }
-    void pulse(Clock now, Vec3 p, bool ready, bool scene) {
+    void pulse(Clock now, Vec3 p, bool ready, bool scene, bool preloaded=false) {
         if(!subscribed || now<nextPulse)return;
         nextPulse=now+400;
         char msg[300];
         std::snprintf(msg,sizeof msg,
-            R"({"v":1,"ready":%d,"x":%d,"y":%d,"z":%d,"scene":%d,"starting":%d,"live":%d,"last":%d,"cx":%d,"cy":%d,"cz":%d})",
-            int(ready),int(std::round(p.x)),int(std::round(p.y)),int(std::round(p.z)),
+            R"({"v":1,"ready":%d,"preloaded":%d,"x":%d,"y":%d,"z":%d,"scene":%d,"starting":%d,"live":%d,"last":%d,"cx":%d,"cy":%d,"cz":%d})",
+            int(ready),int(preloaded),int(std::round(p.x)),int(std::round(p.y)),int(std::round(p.z)),
             int(scene),int(!selected && (!since || now<since+8000)),
             int(car.live() || car.waiting),int(car.hasLast),int(std::round(car.last.x)),
             int(std::round(car.last.y)),int(std::round(car.last.z)));
@@ -481,8 +683,10 @@ struct Fleet {
         }
     }
 
-    void tick(Clock now,bool settled) {
-        if(!enabled || now<next)return;
+    void tick(Clock now,bool settled,bool covered=false) {
+        if(!enabled)return;
+        car.retryRemoval(); bike.retryRemoval();
+        if(now<next)return;
         next=now+300;
         resolve(now);
         const auto ped=inv.call<Handle>(n::PLAYER::PLAYER_PED_ID);
@@ -498,7 +702,7 @@ struct Fleet {
             since=0;
             haveBase=false;
             parkUntil=0;
-            pulse(now,{},false,false);
+            pulse(now,{},false,false,!ped.valid() && car.load(now));
             return;
         }
         auto p=actor.coords();
@@ -511,8 +715,12 @@ struct Fleet {
             original.reset();
         }
         const bool loaded=car.load(now);
-        pulse(now,p,loaded && settled,scene);
-        if(!settled || scene || !inv.call<bool>(n::CAMERA::IS_SCREEN_FADED_IN) ||
+        pulse(now,p,loaded,scene);
+        if(!settled && !original.h.valid() && within(p,keys,35,10) && now>=nextScan) {
+            nextScan=now+1500;
+            discover(keys,p,{},now,true);
+        }
+        if(!settled || scene || (!covered && !inv.call<bool>(n::CAMERA::IS_SCREEN_FADED_IN)) ||
             !inv.call<bool>(n::PLAYER::IS_PLAYER_PLAYING,inv.call<int32_t>(n::PLAYER::GET_PLAYER_INDEX)) ||
             !inv.call<bool>(n::ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY,ped)) {
             original.restore();
@@ -528,10 +736,6 @@ struct Fleet {
             slot->refresh(now);
             slot->poll(now,riding,p);
             slot->remember(riding,ped);
-        }
-        if(!inv.call<bool>(n::CAMERA::IS_GAMEPLAY_CAM_RENDERING)) {
-            original.restore();
-            return;
         }
         // Continue can start far from the driveway or the last parked car.
         // Remember the first playable exterior once, never the moving player.
@@ -549,6 +753,7 @@ struct Fleet {
         const bool byStart=!selected && !riding.valid() && storyStart && within(p,*storyStart,45,9);
         const bool byBike=!selected && bike.savedSpot && within(p,bike.saved,30,6);
         if(now>=nextScan) {
+            if(!original.h.valid() && within(p,keys,55,12) && !within(base,keys,20))discover(keys,p,riding,now,true);
             nextScan=now+(close ? 1850 : 3200);
             if(close && (!car.live() || !bike.live() || (!selected && !original.h.valid())))discover(base,p,riding,now,true);
             if((!close || !within(p,base,14)) && !car.live() && !car.waiting)discover(p,p,riding,now,false);
@@ -557,16 +762,18 @@ struct Fleet {
             if(byBike && !bike.live() && !bike.waiting && (!close || !within(base,bike.saved,20)))
                 discover(bike.saved,p,riding,now,false);
         }
-        original.reconcile(car.live(),ped);
+        original.reconcile(car.handle,ped);
+        car.stockMarker=original.storyMarker;
+        if(car.stockMarker)car.hideMarker();
         if(car.live() && bike.live() && !original.h.valid())next=now+550;
         if(!close && !byBike && !bike.waiting)bike.release();
-        if(now-since<1800 || !create)return;
+        if((!selected && now-since<1800) || !create)return;
         // A successful explicit destination is a one-session garage. Otherwise
         // follow an identified personal truck, or use one of the Keys anchors.
         const bool byTruck=now<parkUntil && within(p,parking,45,9);
         bool tryCar=!car.live() && !car.waiting && now>=car.nextTry && (close || byTruck || byLast || byStart) &&
-            now-since>3500 && model(riding)!=ganado;
-        bool tryBike=!bike.live() && !bike.waiting && now>=bike.nextTry && (close || byBike);
+            (selected || now-since>3500) && model(riding)!=ganado;
+        bool tryBike=!bike.live() && !bike.waiting && now>=bike.nextTry && (close || byBike || byStart);
         if(tryCar || tryBike || car.waiting || bike.waiting)next=now+170;
         // A pending scripted car may take several seconds. Keep the second
         // parking space free even when the first vehicle is still invisible.
@@ -575,7 +782,7 @@ struct Fleet {
             if(car.place(center,p,now,create))return;
         }
         if(tryBike && (!car.waiting || car.fromFilter))
-            bike.place(close?base:bike.saved,p,now,create,car.waiting?&car.expected:nullptr);
+            bike.place(close?base:byBike?bike.saved:*storyStart,p,now,create,car.waiting?&car.expected:nullptr);
     }
 };
 } // namespace garage

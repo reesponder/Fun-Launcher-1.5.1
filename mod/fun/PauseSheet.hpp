@@ -183,7 +183,7 @@ class PauseSheet {
                 if(!val.empty())label(dc,rect(g.r-g.w/6,y,g.r-g.line,y+g.step-3),val,g.font*4/5,sel?ink:muted,false,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
             }
             if(count()==0){
-                const char* empty=bagBranch<0?"The bag is unavailable for this character.":bagBranch!=1?"No clothing packed.":!view.bag.atWardrobe?
+                const char* empty=bagBranch<0?(view.bag.locationHelp.empty()?"The bag is unavailable for this character.":view.bag.locationHelp.c_str()):bagBranch!=1?"No clothing packed.":!view.bag.atWardrobe?
                     "Visit a clothing shop or Jason's wardrobe.":view.bag.reading?"Wardrobe is loading. Resume briefly to finish.":"No eligible wardrobe items.";
                 label(dc,rect(g.split+2*g.line,g.top,g.r,g.top+g.step),empty,g.font,white);
             }

@@ -1,4 +1,4 @@
--- Fun Arrival 1.1. Uses VISE's script-thread vehicle filter.
+-- Fun Arrival 1.7.2. Uses VISE's script-thread vehicle filter.
 -- Never call game natives, storage, logging or the event bus inside the filter.
 local TRUCK = "0X65A46D35B8A9CFAD"
 local CAR = "0x1E4C5B339626C217"
@@ -11,16 +11,20 @@ end
 
 local function replace(q)
     local s = state
-    if not s or age > 2 or s.ready ~= 1 or q.source ~= "game_hook"
+    if not s or age > 2 or q.source ~= "game_hook"
         or string.upper(q.model) ~= TRUCK or string.upper(q.original_model) ~= TRUCK then
         return nil
     end
+    -- The story can submit its parked Ganado before the player ped exists.
+    -- Only this recorded parking bay qualifies in that short window.
+    local exactHome = near(q, -2395.406, -5663.823, 3.126, 2.4)
+    if s.ready ~= 1 and not (s.preloaded == 1 and exactHome) then return nil end
     -- No "replace all" rule. Keep ambient trucks and other mods' requests intact.
     local scene = s.scene == 1 and near(q, s.x, s.y, s.z, 32)
-    if not scene and (s.live == 1 or hold > 0) then return nil end
     local driveway = near(q, -2350, -5536.60, 7.10, 10)
         or near(q, -2351.60, -5522.80, 8.40, 7)
         or near(q, -2395.406, -5663.823, 3.126, 6)
+    if hold > 0 or (s.live == 1 and not scene) then return nil end
     local parked = s.last == 1 and near(q, s.cx, s.cy, s.cz, 5)
     local loading = s.starting == 1 and near(q, s.x, s.y, s.z, 9)
     if not (driveway or parked or loading or scene) then return nil end

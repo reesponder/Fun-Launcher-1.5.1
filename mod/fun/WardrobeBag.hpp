@@ -24,6 +24,11 @@ class WardrobeBag {
     SyringeKit* kit{};
     uint32_t offered{};
     BagWorld world;
+    struct Transfer { Handle car{}; uint32_t token{}; bool stow{}; Clock until{}; } transferInFlight;
+    Handle hintedTrunk{},panelTrunk{};
+    uint32_t hintedLocation{};
+    const char* transferResult{};
+    Clock resultUntil{};
     Handle player{};
     View view=View::Main;
     bool initialized{},readable{},isJason{},pendingPage{},worldPage{},equipOnSpawn{};
@@ -49,7 +54,7 @@ class WardrobeBag {
         return true;
     }
     void say(const std::string& value,Clock now){status=value;noticeUntil=now+5500;messageAt=now+2200;logger.log(VISE_LOG_INFO,("Clothing bag: "+value).c_str());}
-    void hide(UI&){contextLabel.clear();closeQuick();}
+    void hide(UI&){contextLabel.clear();hintedTrunk={};transferResult=nullptr;closeQuick();}
     void resetList(){
         owned.clear();readIndex=readCount=0;scanning=false;cursor=0;
     }
@@ -61,7 +66,7 @@ class WardrobeBag {
         if(!ok){readable=false;return;}
         if(!initialized||gen!=generation){
             // After a story reload the engine can recycle old entity handles.
-            initialized=true;generation=gen;equipOnSpawn=true;world.startGeneration(gen);clothes.cancel();purchases.reset();player={};
+            initialized=true;generation=gen;equipOnSpawn=true;transferInFlight={};world.startGeneration(gen);clothes.cancel();purchases.reset();player={};
             hide(ui);resetList();view=View::Main;pendingPage=false;status.clear();nextWorld=0;
         }
         readable=present==0 || (present==1&&size==sizeof disk&&valid(disk));
@@ -117,17 +122,16 @@ class WardrobeBag {
     }
     size_t rows()const{
         if(view==View::ConfirmRecovery||view==View::Recent)return 1;
-        if(view==View::Main)return saved.location==Carried?5:1;
+        if(view==View::Main)return saved.location==Carried?4:1;
         return view==View::Pack?owned.size():saved.count;
     }
     const char* actionLabel(size_t i)const{
         if(saved.location==Available||saved.location==Home)return "Pick up clothing bag";
-        if(saved.location==Trunk)return world.home&&!world.openCar.valid()?"Recover at home":"Take from trunk";
+        if(saved.location==Trunk)return world.home?"Recover at home":"Bag is in the vehicle";
         switch(i){
             case 0:return "Wear or remove a packed item";
             case 1:return "Pack from wardrobe";
             case 2:return "Unpack an item";
-            case 3:return "Put bag in trunk";
             default:return world.failed&&!world.home?"Retry bag appearance":"Leave bag at home";
         }
     }
@@ -142,19 +146,27 @@ class WardrobeBag {
     std::vector<uint32_t> worn;
     BagPanel quick;
     void closeQuick(){
-        quick={};selected=top=0;nextPanel=nextLook=0;shownExtra=Extra::None;worn.clear();
+        quick={};selected=top=0;nextPanel=nextLook=0;shownExtra=Extra::None;panelTrunk={};worn.clear();
     }
     void context(Inv& api,bool allow){
-        contextLabel.clear();
+        contextLabel.clear();hintedTrunk={};
         if(!allow||!isJason||!readable||visiting||quick.open)return;
-        if(saved.location==Trunk){
-            if(world.matches(api,world.openCar,saved.token))contextLabel="Take clothing bag";
-            else if(world.home)contextLabel="Recover clothing bag";
+        if(transferInFlight.car.valid())return;
+        if(canUseTrunk(api)){
+            hintedTrunk=world.openCar;hintedLocation=saved.location;
+            contextLabel=saved.location==Carried?"Stow clothing bag":"Take clothing bag";
+        }else if(saved.location==Trunk){
+            if(world.home)contextLabel="Recover clothing bag";
         }else if(saved.location==Carried){
             contextLabel="Clothing bag";
         }else if((saved.location==Available&&packingSite())||(saved.location==Home&&world.home)){
             contextLabel="Pick up clothing bag";
         }
+    }
+    bool canUseTrunk(Inv& api)const{
+        if(!world.openCar.valid()||clothes.busy()||pocket.busy()||transferInFlight.car.valid())return false;
+        return (saved.location==Carried&&world.visible&&!world.busy) ||
+               (saved.location==Trunk&&world.matches(api,world.openCar,saved.token));
     }
     static std::string shortLabel(uint32_t hash){
         auto item=garment(hash);
@@ -178,7 +190,7 @@ class WardrobeBag {
     Extra contextExtra(const BagPocket::Offer& offer,Clock now)const{
         if(clothes.busy()||pocket.busy())return Extra::None;
         if(offer.holding)return offer.slot>=0?Extra::Store:Extra::None;
-        if(world.openCar.valid())return Extra::Trunk;
+        if(world.openCar.valid()&&world.visible&&!world.busy)return Extra::Trunk;
         if(packingSite()||purchases.front(now))return Extra::Pack;
         return Extra::None;
     }
@@ -212,6 +224,7 @@ class WardrobeBag {
         if(syringeRow(selected))quick.verb=kit->drawn()?"Put away":"Equip";
         auto offer=pocket.offer(api,player);
         shownExtra=contextExtra(offer,now);quick.extra={};
+        panelTrunk=shownExtra==Extra::Trunk?world.openCar:Handle{};
         if(shownExtra==Extra::Store)quick.extra={funkeys::trunk,"Store held weapon"};
         if(shownExtra==Extra::Trunk)quick.extra={funkeys::trunk,"Stow bag in trunk"};
         if(shownExtra==Extra::Pack)quick.extra={funkeys::trunk,"Pack clothes"};
@@ -219,11 +232,18 @@ class WardrobeBag {
     }
     void quickInput(UI& ui,Inv& api,Clock now,bool allowed,bool toggle,Input nav,bool extra){
         if(!allowed){closeQuick();return;}
+        if(transferInFlight.car.valid())return;
+        if(extra&&!quick.open){
+            if(hintedTrunk.valid()&&world.openCar==hintedTrunk&&hintedLocation==saved.location&&canUseTrunk(api))
+                beginTransfer(api,now);
+            return;
+        }
         if(toggle){
             if(quick.open){closeQuick();return;}
             if(saved.location==Trunk){
                 if(world.matches(api,world.openCar,saved.token)){
-                    transfer(ui,api,now);return;
+                    if(hintedTrunk==world.openCar&&hintedLocation==Trunk&&canUseTrunk(api))beginTransfer(api,now);
+                    return;
                 }
                 if(world.home){main();view=View::ConfirmRecovery;pendingPage=worldPage=true;}
                 return;
@@ -251,7 +271,7 @@ class WardrobeBag {
             // Do not execute a different T action if the hand or trunk changed since the last frame.
             if(current!=shownExtra){refreshPanel(api,now);return;}
             if(current==Extra::Store)say(pocket.store(ui,api,player,now),now);
-            else if(current==Extra::Trunk)transfer(ui,api,now);
+            else if(current==Extra::Trunk&&world.openCar==panelTrunk&&canUseTrunk(api))beginTransfer(api,now);
             else if(current==Extra::Pack){
                 auto fresh=purchases.front(now);
                 if(fresh&&saved.count<12&&!contains(fresh)&&clothes.owned(api,fresh)){
@@ -270,32 +290,39 @@ class WardrobeBag {
         }
         if(extra||nav!=Input::None||now>=nextPanel)refreshPanel(api,now);
     }
-    void transfer(UI& ui,Inv& api,Clock now){
-        if(!world.openCar.valid()){
-            if(saved.location==Trunk&&world.home){view=View::ConfirmRecovery;cursor=0;}
-            else say("Open a stationary car's trunk and stand behind it.",now);
-            return;
+    void beginTransfer(Inv& api,Clock now){
+        const auto car=world.openCar;
+        const bool stow=saved.location==Carried;
+        uint32_t token=saved.token;
+        if(stow){
+            token=(uint32_t(now^(now>>32)^GetCurrentProcessId()^car.lo)&0x7fffffffu)|1u;
+            world.tag(api,car,token);
         }
-        auto next=saved;
-        if(saved.location==Trunk){
-            if(!world.matches(api,world.openCar,saved.token)){
-                if(world.home){view=View::ConfirmRecovery;cursor=0;}else say("Your bag is in a different vehicle.",now);
-                return;
-            }
-            next.location=Carried;next.token=0;
-            uint32_t old=saved.token;
+        transferInFlight={car,token,stow,now+12000};
+        world.moved(api,player,car,stow,now);
+        closeQuick();main();hintedTrunk={};contextLabel.clear();nextWorld=0;
+    }
+    void cancelTransfer(Inv& api){
+        if(transferInFlight.stow)world.untag(api,transferInFlight.token);
+        transferInFlight={};world.retry();nextWorld=0;
+    }
+    void advanceTransfer(UI& ui,Inv& api,Clock now,bool changing){
+        const auto job=transferInFlight;
+        const auto destination=job.stow?Trunk:Carried;
+        const bool confirmed=job.stow?world.attachedInTrunk(api,job.car):world.onJason(api,player);
+        if(confirmed&&world.matches(api,job.car,job.token)){
+            auto next=saved;next.location=destination;next.token=job.stow?job.token:0;
             if(commit(ui,next,now)){
-                world.moved(api,player,world.openCar,false,now);world.untag(api,old);
-                nextWorld=0;closeQuick();main();say("Clothing bag retrieved.",now);
+                if(!job.stow)world.untag(api,job.token);
+                transferInFlight={};nextWorld=0;
+                transferResult=job.stow?"Clothing bag stowed.":"Clothing bag retrieved.";
+                resultUntil=now+1800;say(transferResult,now);return;
             }
-        }else{
-            uint32_t token=uint32_t(now^(now>>32)^GetCurrentProcessId()^world.openCar.lo);
-            next.token=(token&0x7fffffffu)|1u;next.location=Trunk;
-            if(commit(ui,next,now)){
-                world.tag(api,world.openCar,next.token);world.moved(api,player,world.openCar,true,now);
-                nextWorld=0;closeQuick();main();say("Clothing bag stowed.",now);
-            }
+        }else if(now<job.until&&!changing&&world.openCar==job.car&&world.matches(api,job.car,job.token)){
+            world.update(api,player,destination,job.token,now,false,job.stow);nextWorld=now+110;return;
         }
+        cancelTransfer(api);transferResult="Bag transfer interrupted.";
+        resultUntil=now+2400;say(transferResult,now);
     }
 public:
     uint64_t saveId()const{return readable?generation:0;}
@@ -303,7 +330,9 @@ public:
         PauseBag data;
         if(!isJason||!readable)return data;
         data.carried=saved.location==Carried;data.atWardrobe=packingSite();
-        for(size_t i=0;i<(data.carried?5u:1u);++i)data.rows.emplace_back(actionLabel(i));
+        if(data.carried)for(size_t i=0;i<3;++i)data.rows.emplace_back(actionLabel(i));
+        else data.locationHelp=saved.location==Trunk?"Open the vehicle's trunk and press T to take the bag.":
+            "Pick up the bag on foot at Jason's wardrobe.";
         for(unsigned i=0;i<saved.count;++i)if(auto g=garment(saved.items[i]))
             data.packed.emplace_back(saved.items[i],catalog::format_wardrobe_item_label(*g));
         if(!data.carried||!data.atWardrobe||!clothes.get||!clothes.count){
@@ -327,24 +356,17 @@ public:
         }
         data.wardrobe=pauseWardrobe;data.reading=pauseRemaining!=0;return data;
     }
-    bool resumeChoice(int index,uint32_t item,const std::string& expected,UI& ui,Inv& api,Clock now){
+    void resumeChoice(int index,uint32_t item,uint64_t save,UI& ui,Inv& api,Clock now){
         readSave(ui,now);
-        if(!readable||!isJason||index<0||index>=int(saved.location==Carried?5:1))return false;
-        if(item){
-            if(!accessible()||index>2)return false;
-            open(false);
-            if(index==1){view=View::Pack;owned={item};cursor=0;}
-            else{
-                auto it=std::find(saved.items.begin(),saved.items.begin()+saved.count,item);
-                if(it==saved.items.begin()+saved.count){close();return false;}
-                cursor=size_t(it-saved.items.begin());view=index==0?View::Wear:View::Unpack;
-            }
-            input(Input::Select,ui,api,now);close();return false;
+        if(!accessible()||generation!=save||transferInFlight.car.valid()||index<0||index>2||!item)return;
+        open(false);
+        if(index==1){view=View::Pack;owned={item};cursor=0;}
+        else{
+            auto it=std::find(saved.items.begin(),saved.items.begin()+saved.count,item);
+            if(it==saved.items.begin()+saved.count){close();return;}
+            cursor=size_t(it-saved.items.begin());view=index==0?View::Wear:View::Unpack;
         }
-        if(expected!=actionLabel(index))return false;
-        open(false);cursor=size_t(index);input(Input::Select,ui,api,now);
-        if(view!=View::Main){worldPage=true;return true;}
-        close();return false;
+        input(Input::Select,ui,api,now);close();
     }
     void useEquipment(SyringeKit& equipment){kit=&equipment;}
     void setup(vise::Host host,UI& ui){
@@ -354,7 +376,12 @@ public:
         host.log(VISE_LOG_INFO,"Clothing bag: wardrobe and native carry ready");
     }
     const BagPanel& panel()const{return quick;}
-    funkeys::Hint hint()const{return contextLabel.empty()?funkeys::Hint{}:funkeys::Hint{funkeys::bag,contextLabel.c_str()};}
+    bool trunkHint()const{return hintedTrunk.valid();}
+    const char* trunkNotice(Clock now)const{
+        if(transferInFlight.car.valid())return transferInFlight.stow?"Stowing clothing bag...":"Taking clothing bag...";
+        return now<resultUntil?transferResult:nullptr;
+    }
+    funkeys::Hint hint()const{return contextLabel.empty()?funkeys::Hint{}:funkeys::Hint{trunkHint()?funkeys::trunk:funkeys::bag,contextLabel.c_str()};}
     void tick(UI& ui,Inv& api,Clock now,bool menuActive,bool worldKey,bool focus,bool changing,bool toggle,Input nav,bool extra){
         if(changing!=changingOutfit){changingOutfit=changing;nextWorld=0;}
         if(!nextRead||now>=nextRead)readSave(ui,now);
@@ -365,18 +392,18 @@ public:
                 !api.call<bool>(n::ENTITY::IS_ENTITY_DEAD,h)&&
                 !api.call<bool>(n::STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS);
             isJason=live&&api.call<uint32_t>(n::INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED,h)==0xC0000003u;
-            if(h!=player){pocket.cancel();closeQuick();purchases.reset();clothes.finish(api);resetList();view=View::Main;player=h;}
+            if(h!=player){if(transferInFlight.car.valid())cancelTransfer(api);pocket.cancel();hide(ui);purchases.reset();clothes.finish(api);resetList();view=View::Main;player=h;}
             if(isJason&&readable){
                 if(!equipForSpawn(ui,api,now))return;
                 world.sample(api,h,saved.location==Carried||saved.location==Trunk);
-                auto move=world.observe(api,h,saved.location,saved.token,now,changing);
-                if(move==BagWorld::Movement::Stowed||move==BagWorld::Movement::Taken){
-                    auto before=saved.location;
-                    transfer(ui,api,now);
-                    if(before==saved.location)move=BagWorld::Movement::Wait;
+                if(transferInFlight.car.valid())advanceTransfer(ui,api,now,changing);
+                else {
+                    auto move=world.observe(api,h,saved.location,saved.token,now,changing);
+                    if(move==BagWorld::Movement::Stowed||move==BagWorld::Movement::Taken){
+                        beginTransfer(api,now);advanceTransfer(ui,api,now,changing);
+                    }else if(move!=BagWorld::Movement::Wait)world.update(api,h,saved.location,saved.token,now,changing);
+                    if(world.preparing()||world.openCar.valid()||move==BagWorld::Movement::Wait)nextWorld=now+110;
                 }
-                if(move!=BagWorld::Movement::Wait)world.update(api,h,saved.location,saved.token,now,changing);
-                if(world.preparing()||world.openCar.valid()||move==BagWorld::Movement::Wait)nextWorld=now+110;
             }else if(!isJason){
                 world.home=world.shop=false;world.openCar={};
                 if(live&&readable&&saved.location==Trunk)world.update(api,{},Trunk,saved.token,now);
@@ -386,7 +413,7 @@ public:
         bool roam=isJason&&readable&&!api.call<bool>(0x5729033625EDA6F2ULL)&&!menuActive&&focus;
         bool worldInput=roam&&BagWorld::onFoot(api,player)&&!api.call<bool>(0x7D0DA88AD501AD08ULL,player,false);
         if(accessible())purchases.tick(api,clothes,now);else purchases.reset();
-        if(worldKey&&worldInput){
+        if(worldKey&&worldInput&&!transferInFlight.car.valid()){
             pendingPage=true;worldPage=true;main();
             auto fresh=purchases.front(now);
             if(fresh&&saved.count<12&&!contains(fresh)){offered=fresh;view=View::Recent;}
@@ -415,6 +442,7 @@ public:
     void resumeAfterRespawn(UI& ui,Inv& api,Clock now){
         // Check the save before releasing any pending outfit request from the old world.
         readSave(ui,now);
+        if(transferInFlight.car.valid())cancelTransfer(api);
         if(readable)clothes.finish(api);else clothes.cancel();
         close();hide(ui);resetList();purchases.reset();player={};isJason=false;
         world.resumeAfterRespawn();equipOnSpawn=true;nextWorld=0;
@@ -465,8 +493,12 @@ public:
         if(view==View::Main){
             if(saved.location==Home&&!world.home){say("Pick up your bag at Jason\x27s home.",now);return false;}
             if(saved.location==Available||saved.location==Home){next.location=Carried;if(commit(ui,next,now)){world.retry();main();say("Carrying clothing bag.",now);}return false;}
-            if(saved.location==Trunk||cursor==3){transfer(ui,api,now);return false;}
-            if(cursor==4){
+            if(saved.location==Trunk){
+                if(world.home){view=View::ConfirmRecovery;cursor=0;}
+                else say("Open the vehicle's trunk and press T.",now);
+                return false;
+            }
+            if(cursor==3){
                 if(world.failed&&!world.home){world.retry();say("Checking the bag model.",now);}
                 else if(!world.home)say("Return to Jason's home to put the bag away.",now);
                 else {next.location=Home;if(commit(ui,next,now)){main();say("Bag left at home.",now);}}

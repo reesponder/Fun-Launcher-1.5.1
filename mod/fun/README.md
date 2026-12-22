@@ -24,9 +24,9 @@ Jason equips the clothing bag when his story save loads and when he respawns. It
 
 In free roam, press **J** to open or close the bag while moving. **Up** and **Down** move the highlight through the packed clothes and weapons. **Enter** wears the selected garment, takes it off if already worn, or retrieves the selected weapon with a free hand. The worn indicator reflects Jason's current outfit.
 
-Hold a melee weapon or a firearm and use **T · Store held weapon** when it appears. The bag has twelve garment slots, three melee slots and one separate firearm slot. It keeps the original weapon's inventory identity across transfers. With empty hands at an open stationary trunk, **T · Stow bag in trunk** puts the whole bag away. Press **J** there to take it back.
+Hold a melee weapon or a firearm and use **T · Store held weapon** in the bag list when it appears. The bag has twelve garment slots, three melee slots and one separate firearm slot. It keeps the original weapon's inventory identity across transfers.
 
-Use **Wear or remove a packed item** in the field. Jason wears a gym duffel across his back. It follows his torso on foot, hides while seated and returns when he gets out. Open a parked car's trunk and stand behind it to stow or retrieve the bag. The normal gameplay prompt and the bag page both lead to the action. If the stored car disappears, Jason's home offers recovery with confirmation. Save normally to keep this bag with this story save.
+Use **Wear or remove a packed item** in the field. Jason wears a gym duffel across his back. It follows his torso on foot, hides while seated and returns when he gets out. Stand behind a parked car with the trunk open and press **T** when **Stow clothing bag** appears. At the same open trunk, **T · Take clothing bag** retrieves it. Both work directly during play. If the stored car disappears, Jason's home offers recovery with confirmation. Save normally to keep this bag with this story save.
 
 WAiNK displays **U** for **Unlock silently** after a stable vehicle scan. The crew payment hint uses **G**. The report hint uses **P**. These keyboard labels match the keys handled by Fun. WAiNK now requests **Unlock silently** from the game's prompt manager after a stable vehicle scan. The mapped game button and the original **U** shortcut both work. Report uses the same native prompt system.
 

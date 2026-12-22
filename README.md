@@ -1,21 +1,21 @@
-# Fun 1.7.1 · Story Mode
+# Fun 1.7.4 · Story Mode
 
 Fun adds a page to the pause menu in Jason’s story mode. Open **Esc → Fun** to start a patrol, pack a change of clothes, manage properties, or configure the phone and scanner. The desktop launcher installs the plugins, starts their controller with the game and collects the session report when you exit.
 
-**[Download Fun 1.7.1 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.7.1/Fun-1.7.1-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.7.1)
+**[Download Fun 1.7.4 for Windows x64](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/download/v1.7.4/Fun-1.7.4-Windows-x64.zip)** · [Release notes](https://github.com/reesponder/Fun-Launcher-1.5.1/releases/tag/v1.7.4)
 
 <img src="Launcher-preview.png" alt="The Play tab with launch profile, starting location and Start game" width="680">
 
 ## First launch
 
-1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.7.1.exe**.
+1. Extract the entire ZIP into a folder you want to keep. Open **Fun 1.7.4.exe**.
 2. On first setup Fun searches local disks for **vodka.exe** and **game_scarlett_master.exe**. The window shows full paths as it finds them and identifies VODKA 0.7.5. With one matching installation, click **Use these paths**. With multiple copies, select the ones you play. You can confirm during the search, or use **Browse** for a network share or a file outside the search.
 3. Fun installs its plugins in the selected VODKA 0.7.5 runtime. If you only have the game, choose **Install a separate VODKA 0.7.5 runtime**. Fun also offers a separate installation when the selected runtime is another build. Setup targets game build **1.0.2.1** on Windows x64. Keep internet access available during installation.
 4. Choose **Continue from save** on the Play tab and start the game. Once Jason is in free roam, press **Esc**, select **Fun**, and open **Clothing bag** or **Cop Mode**. The launcher starts the controller in the background.
 
 Fun remembers the selection for later launches. If you move the game or want to switch between copies, open **Setup-Runtime.cmd** to search again.
 
-The launcher's memory check requires 21 GiB of available physical RAM and enough commit headroom. The default profile requests DLSS 3× at 1920 × 1080. Frame generation support depends on the GPU, driver and runtime. Graphics setup installs D3D12, DLSS, Streamline, MFG-Unlocker, FSR, XeSS and SDL3.
+The public launcher starts independently of the amount of free RAM or commit headroom reported by Windows. The default profile requests DLSS 3× at 1920 × 1080. Frame generation support depends on the GPU, driver and runtime. Graphics setup installs D3D12, DLSS, Streamline, MFG-Unlocker, FSR, XeSS and SDL3.
 
 ## In the game
 
@@ -106,7 +106,7 @@ Jason equips the duffel when his story save loads and when he respawns. The bag 
 | At Jason’s Keys home or a supported clothing shop | **Pack from wardrobe** lists owned pieces by name and colour. Buying a garment at the regular checkout offers **Pack** for about a minute while carrying the bag. Unpacking leaves the piece in your wardrobe. |
 | On foot with the bag | **J** opens the clothing list while you move. **Up/Down** highlights an item, **Enter** wears or removes it, and **J** closes the list. You can change several pieces before closing it. |
 | Holding an owned melee item in free roam | Open the list with **J** and press **T** to store a supported held weapon. With empty hands, highlight it and press **Enter** to retrieve it. The pocket is unavailable during missions. |
-| Behind a parked car with its trunk open | In the clothing list, press **T** to stow the bag in that car. At the same open trunk, press **J** to retrieve it. If the vehicle disappears, return to Jason’s home and confirm **Recover at home**. |
+| Behind a parked car with its trunk open | Press **T** at the **Stow clothing bag** prompt. Return to the same car, open its trunk and press **T** at **Take clothing bag**. Both prompts appear during play. If the vehicle disappears, return to Jason’s home and confirm **Recover at home**. |
 
 The pocket recognises the hammer, sledgehammer, claw hammer, crowbar, baseball bat, knife, hunting knife and machete by name. Save normally to keep the bag with that story save. **B** is a shortcut to the full bag page on foot.
 
@@ -120,7 +120,7 @@ In Jason’s free roam, select **Start** to begin a **ten-minute shift** at the 
 
 ### Starting locations and personal vehicles
 
-On the launcher’s **Play** tab, keep **Continue from save** to start where the game places Jason. For a different arrival, choose **Vice City Central Coast**, **Vice Keys Waterfront**, **Grassrivers**, **Port Gellhorn** or **Mount Kalaga**. A custom arrival takes effect once the save loads on foot and the destination has streamed.
+On the launcher’s **Play** tab, keep **Continue from save** to start where the game places Jason. For a different arrival, choose **Vice City Central Coast**, **Vice Keys Waterfront**, **Grassrivers**, **Port Gellhorn** or **Mount Kalaga**. Setup also includes ten map-picked locations, from Vice Beach to the Northern Highlands, and preserves an existing custom list. A custom arrival takes effect once the save loads on foot and the destination has streamed.
 
 Fun Garage requests a **Bravado Gauntlet Hellfire** in place of Jason’s **1970 Vapid Ganado** for eligible scripted spawns. It also parks a **Dinka Double-T** near the Keys home or a confirmed custom arrival. Crowded parking triggers another search. Scenes that preload or explicitly require the original truck can still show the Ganado. The garage remembers parking hints under the current Windows account, which can carry over between story saves. [Vehicle and parking details](mod/FunGarage.md)
 
@@ -128,24 +128,24 @@ Fun Garage requests a **Bravado Gauntlet Hellfire** in place of Jason’s **1970
 
 | Desktop tab | What it controls |
 | --- | --- |
-| **Play** | Select the profile and starting location for this run, check available RAM and start the game. |
+| **Play** | Select the profile and starting location for this run and start the game. |
 | **Profiles** | Inspect or select **DLSS 2×**, **DLSS 3×**, **DLSS 4×**, **FSR 2×**, **XeSS 2×**, **CPU normal**, **CPU above normal**, **Extra render workers** or **Default streaming**. These are requested settings. The active GPU and runtime determine which modes run. |
 | **Sessions** | Reopen a run’s report and CSV from `Desktop\gtv-6.1\Raporty`. Where samples are available, the report includes P95 and P99 frame times. |
 | **Route** | Record a driving and walking reference on a separate route save, then compare profiles within the three-hour benchmark series. Route runs use their own start. |
-| **Settings** | Set the default profile, auto-start delay, available-memory display and whether to reopen the last tab and session. **Check and apply 1024 MiB** reads the NVIDIA shader-heap profile and verifies the setting after applying it. |
+| **Settings** | Set the default profile, auto-start delay and whether to reopen the last tab and session. **Check and apply 1024 MiB** reads the NVIDIA shader-heap profile and verifies the setting after applying it. |
 
 ## Installed files
 
 | File in the extracted ZIP | Role |
 | --- | --- |
-| `Fun 1.7.1.exe` | Launcher and first-run setup |
+| `Fun 1.7.4.exe` | Launcher and first-run setup |
 | `DoorBreach.exe` | Background story controller, save-linked database and optional audio |
 | `payload/plugins/Fun.asi` | Native **Esc → Fun** page, wardrobe, phone, equipment and patrol |
 | `payload/plugins/DoorBreach.asi` | Doors, scanner, properties, vehicles and other story functions |
 | `payload/plugins/FunArrival.asi`, `payload/scripts/FunGarage.luau` | Arrival and garage |
 | `payload/plugins/RouteTrial.asi`, `DriveReport.exe` | Benchmark and session reporting |
 
-Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.7.1: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
+Setup verifies the two upstream archives and the bundled gameplay files. VISE loads the plugins from the runtime’s `app\plugins` directory. When troubleshooting, open `app\vise.log` and look for `Fun 1.7.4: story plugin ready`. A persistent **Waiting for DoorBreach** message is a reason to check that you launched from Fun and kept the controller beside its EXE.
 
 ## Upgrading from a preview
 

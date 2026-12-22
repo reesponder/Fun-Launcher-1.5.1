@@ -18,12 +18,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $stage 'DoorBreach.exe') -Destination $out -Force
     if ($out -ne $PSScriptRoot) {
         [IO.Directory]::CreateDirectory((Join-Path $out 'payload\scripts')) | Out-Null
-        foreach ($name in 'vise.ini','scripts/FunGarage.luau') {
+        foreach ($name in 'vise.ini','scripts/FunGarage.luau','plugins/FunStartingLocations.tsv') {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot "payload/$name") -Destination (Join-Path $out "payload/$name") -Force
         }
     }
     $files = [ordered]@{}
-    foreach ($name in 'plugins/Fun.asi','plugins/DoorBreach.asi','plugins/FunArrival.asi','plugins/RouteTrial.asi','scripts/FunGarage.luau','vise.ini') {
+    foreach ($name in 'plugins/Fun.asi','plugins/DoorBreach.asi','plugins/FunArrival.asi','plugins/RouteTrial.asi','plugins/FunStartingLocations.tsv','scripts/FunGarage.luau','vise.ini') {
         $files[$name] = (Get-FileHash -LiteralPath (Join-Path $out "payload/$name")).Hash
     }
     $files['DoorBreach.exe'] = (Get-FileHash -LiteralPath (Join-Path $out 'DoorBreach.exe')).Hash

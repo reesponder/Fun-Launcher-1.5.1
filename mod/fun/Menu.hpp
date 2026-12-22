@@ -12,6 +12,7 @@ namespace story {
 using ClothingList=std::vector<std::pair<uint32_t,std::string>>;
 struct PauseBag {
     std::vector<std::string> rows;
+    std::string locationHelp;
     ClothingList packed;
     std::shared_ptr<const ClothingList> wardrobe;
     bool carried{},atWardrobe{},reading{};

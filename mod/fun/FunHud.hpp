@@ -220,9 +220,9 @@ public:
         return true;
     }
     void draw(Inv& api,UI& ui,Clock now,vise::Host log,const BagPanel& panel,
-              funkeys::Hint wardrobe,funkeys::Hint group,funkeys::Hint patrol,bool onDuty,funkeys::Hint syringe={},bool reticle=false){
+              funkeys::Hint wardrobe,funkeys::Hint group,funkeys::Hint patrol,bool onDuty,funkeys::Hint syringe={},bool reticle=false,const char* bagNotice=nullptr){
         if(now>=lookup){mobile=funkeys::phone(now);lookup=now+65;}
-        if(!panel.open&&!mobile&&!wardrobe&&!group&&!patrol&&!syringe&&!reticle)return;
+        if(!panel.open&&!mobile&&!wardrobe&&!group&&!patrol&&!syringe&&!reticle&&!bagNotice)return;
         if(!prepare(api,ui,now,log))return;
         if(!firstDraw)return;
         if(reticle){
@@ -235,6 +235,11 @@ public:
             if(!h||(h.key==funkeys::bag&&panel.open))continue;
             hint(api,h,y);y-=44;
             if(mobile)break;
+        }
+        if(bagNotice&&!panel.open&&!mobile){
+            const float width=normal.width(bagNotice,16.f),right=screen-46;
+            rect(api,right-width-24,y-20,width+26,40,9,180);
+            text(api,normal,bagNotice,right-width-12,y,16,252);
         }
     }
     void release(UI& ui){if(local&&ui.picture_release)ui.picture_release(ui.ctx,local);local=tex=0;}

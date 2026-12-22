@@ -39,7 +39,6 @@ internal sealed class LaunchWindow
     private bool fullReport;
     private char selected, routeChoice, next, browsedProfile, browsedRouteProfile;
     private int displayedSecond = -1;
-    private DateTime nextMemory;
 
     internal LaunchWindow(Action<char,Action<string>> launch)
         : this(launch, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Fun"),
@@ -78,6 +77,7 @@ internal sealed class LaunchWindow
         foreach (int delay in LaunchPreferences.Delays)
             UI<ComboBox>("Delay").Items.Add(new ComboBoxItem { Tag=delay, Content=delay+" seconds" });
         bool arrivalInstalled = File.Exists(Path.Combine(Launcher.AppFolder, @"plugins\FunArrival.asi"));
+        if (!arrivalInstalled) prefs.Destination=0;
         foreach (string field in new[]{"PlayLocation","SettingsLocation"}) {
             var picker=UI<ComboBox>(field);
             picker.ItemsSource=arrivalInstalled ? LaunchPreferences.Places : new[]{LaunchPreferences.Places[0]};
@@ -86,6 +86,7 @@ internal sealed class LaunchWindow
                 if (!ready || changing || picker.SelectedIndex<0) return;
                 prefs.Destination=picker.SelectedIndex;
                 UpdateSettings();
+                Save(null);
             };
         }
         bool routeInstalled = File.Exists(Path.Combine(Launcher.AppFolder, @"plugins\RouteTrial.asi"));
@@ -145,7 +146,6 @@ internal sealed class LaunchWindow
         };
         UI<CheckBox>("Auto").Click += delegate { prefs.Auto=Checked("Auto"); UpdateSettings(); Save(null); };
         UI<CheckBox>("Remember").Click += delegate { prefs.Remember=Checked("Remember"); Save(null); };
-        UI<CheckBox>("ShowMemory").Click += delegate { prefs.ShowMemory=Checked("ShowMemory"); UpdateSettings(); Save(null); };
         Click("Reset",delegate {
             prefs = new LaunchPreferences(preferenceDirectory);
             selected=prefs.Profile;
@@ -176,7 +176,6 @@ internal sealed class LaunchWindow
         SwitchPage(initial,false);
         if(loadError!=null) Status(loadError);
         Window.ContentRendered += delegate {
-            RefreshMemory();
             if(page=="Play" && prefs.Auto && series==null && Window.IsActive) ArmAuto();
             timer.Start();
         };
@@ -269,14 +268,12 @@ internal sealed class LaunchWindow
         UI<ComboBox>("Delay").IsEnabled=prefs.Auto;
         UI<CheckBox>("Auto").IsChecked=prefs.Auto;
         UI<CheckBox>("Remember").IsChecked=prefs.Remember;
-        UI<CheckBox>("ShowMemory").IsChecked=prefs.ShowMemory;
         UI<CheckBox>("CloseCodex").IsChecked=prefs.CloseCodex;
         UI<CheckBox>("CloseBrave").IsChecked=prefs.CloseBrave;
         UI<CheckBox>("CloseChrome").IsChecked=prefs.CloseChrome;
         UI<CheckBox>("CloseOthers").IsChecked=prefs.CloseOthers;
         UI<ComboBox>("SettingsLocation").SelectedIndex=prefs.Destination;
         UI<ComboBox>("PlayLocation").SelectedIndex=prefs.Destination;
-        UI<TextBlock>("Ram").Visibility=prefs.ShowMemory?Visibility.Visible:Visibility.Collapsed;
         changing=false;
     }
     private void PlayLabels() {
@@ -443,16 +440,6 @@ internal sealed class LaunchWindow
             Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
         } catch(Win32Exception e) { Status(e.Message); }
     }
-    private void RefreshMemory() {
-        if(!prefs.ShowMemory || page!="Play") return;
-        try {
-            ulong physical,commit; Launcher.AvailableMemory(out physical,out commit);
-            var ram=UI<TextBlock>("Ram");
-            ram.Text=(physical/1073741824d).ToString("0.0",CultureInfo.InvariantCulture)+" GiB of RAM available.";
-            ram.ToolTip="Launch requires 21 GiB of free RAM and commit headroom. Available commit: "+
-                (commit/1073741824d).ToString("0.0",CultureInfo.InvariantCulture)+" GiB.";
-        } catch(Win32Exception) { UI<TextBlock>("Ram").Text="Memory reading unavailable."; }
-    }
     private void ArmAuto() {
         if(page=="Play" && prefs.Auto && !busy) { countdown.Restart(); displayedSecond=-1; ShowLaunch(); }
     }
@@ -461,7 +448,6 @@ internal sealed class LaunchWindow
         UI<TextBlock>("StartText").Text=countdown.IsRunning?"Start in "+Math.Max(1,prefs.Delay-(int)countdown.Elapsed.TotalSeconds)+"s":"Start game";
     }
     private void Update() {
-        if(DateTime.UtcNow>=nextMemory) { nextMemory=DateTime.UtcNow.AddSeconds(1); RefreshMemory(); }
         if(!countdown.IsRunning || busy) return;
         if(!Window.IsActive) { PauseAuto(); return; }
         int elapsed=(int)countdown.Elapsed.TotalSeconds;

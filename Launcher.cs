@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
@@ -12,7 +11,6 @@ internal static class Launcher
 {
     internal static string VodkaFolder = RuntimeLocation.Resolve();
     internal static string AppFolder { get { return RuntimeLocation.AppFolder(VodkaFolder); } }
-    private const long RequiredBytes = 21L * 1024 * 1024 * 1024;
     private static readonly string Reporter = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DriveReport.exe");
     private static string[] DrivingProfile;
     internal const char DefaultProfile = '3';
@@ -65,19 +63,6 @@ internal static class Launcher
         // its redirected logs. No telemetry process runs alongside the game.
         return command.Append("call \"").Append(launcher).Append("\" & \"").Append(reporter).Append("\"\"").ToString();
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct PerformanceInformation
-    {
-        public uint Size;
-        public UIntPtr CommitTotal, CommitLimit, CommitPeak;
-        public UIntPtr PhysicalTotal, PhysicalAvailable, SystemCache;
-        public UIntPtr KernelTotal, KernelPaged, KernelNonpaged, PageSize;
-        public uint HandleCount, ProcessCount, ThreadCount;
-    }
-
-    [DllImport("psapi.dll", SetLastError = true)]
-    private static extern bool GetPerformanceInfo(out PerformanceInformation data, uint size);
 
     [STAThread]
     private static int Main(string[] args)
@@ -180,7 +165,7 @@ internal static class Launcher
                 if (!String.Equals(Convert.ToBase64String(hash.ComputeHash(a)), Convert.ToBase64String(hash.ComputeHash(b)), StringComparison.Ordinal)) return false;
         }
         foreach (string file in new[] { "xinput1_4.dll", "vise_core.dll", @"profiles\1.0.2.1.json",
-            @"profiles\natives.1.0.2.1.json", @"plugins\vise-luau.asi" })
+            @"profiles\natives.1.0.2.1.json", @"plugins\vise-luau.asi", @"plugins\FunStartingLocations.tsv" })
             if (!File.Exists(Path.Combine(appRoot, file))) return false;
         return true;
     }
@@ -255,30 +240,22 @@ internal static class Launcher
         Console.WriteLine("  " + DrivingProfile[0] + "   " + DrivingProfile[1] + "   " +
             Array.Find(DrivingProfile, s => s.StartsWith("LARP_FRAME_GENERATOR=")) + "   " +
             Array.Find(DrivingProfile, s => s.StartsWith("LARP_FRAME_GENERATION=")));
-        status("Preparing Windows and releasing memory…");
-        dynamic explorer = GetDesktopShell();
+        status("Checking the VODKA installation…");
         if (RunPreparation(check,options) != 0)
             throw new InvalidOperationException("Windows preparation stopped. Check that the game is closed and the VODKA files are available.");
 
         if (check)
         {
             Console.WriteLine("Profil jazdy: " + string.Join(", ", DrivingProfile));
-            HasEnoughMemory();
             Console.WriteLine("Test obu etapów zakończony. Procesy i gra pozostały bez zmian.");
             return 0;
         }
-
-        status("Checking available RAM and commit headroom…");
-        if (!HasEnoughMemory())
-            throw new InvalidOperationException("The game needs 21 GiB of available RAM and commit headroom after preparation.");
-        Thread.Sleep(750);
-        if (!HasEnoughMemory())
-            throw new InvalidOperationException("Available memory fell below 21 GiB during the second check.");
 
         status("Starting VODKA…");
         int session = Process.GetCurrentProcess().SessionId;
         DateTime requestedAt = DateTime.UtcNow;
         Console.WriteLine("Profil jazdy: 1080p Native, limit 60 FPS. Przygotowanie grafiki przy starcie może potrwać dłużej.");
+        dynamic explorer = GetDesktopShell();
         explorer.ShellExecute(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             GameArguments(launcher, Reporter, DrivingProfile), VodkaFolder, "open", 1);
         int owner = WaitForGameProcess(session, requestedAt);
@@ -364,32 +341,5 @@ internal static class Launcher
             child.WaitForExit();
             return child.ExitCode;
         }
-    }
-
-    internal static void AvailableMemory(out ulong physical, out ulong commit)
-    {
-        PerformanceInformation memory;
-        if (!GetPerformanceInfo(out memory, (uint)Marshal.SizeOf(typeof(PerformanceInformation))))
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-
-        ulong bytesPerPage = memory.PageSize.ToUInt64();
-        physical = memory.PhysicalAvailable.ToUInt64() * bytesPerPage;
-        ulong commitLimit = memory.CommitLimit.ToUInt64();
-        ulong committed = memory.CommitTotal.ToUInt64();
-        commit = (commitLimit > committed ? commitLimit - committed : 0) * bytesPerPage;
-    }
-
-    private static bool HasEnoughMemory()
-    {
-        ulong physical, commit;
-        AvailableMemory(out physical, out commit);
-        Console.WriteLine("Dostępny RAM: {0} GiB. Zapas przydziału pamięci: {1} GiB. Próg: 21 GiB.",
-            AsGiB(physical), AsGiB(commit));
-        return physical >= RequiredBytes && commit >= RequiredBytes;
-    }
-
-    private static string AsGiB(ulong bytes)
-    {
-        return (bytes / (1024d * 1024d * 1024d)).ToString("N2", CultureInfo.GetCultureInfo("pl-PL"));
     }
 }
